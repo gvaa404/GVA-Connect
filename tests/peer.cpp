@@ -1,4 +1,6 @@
 #include "network/Link.h"
+#include "files/Channel.h"
+#include <QFile>
 #include <QCoreApplication>
 #include <QTemporaryDir>
 #include <QTextStream>
@@ -30,13 +32,28 @@ int main(int argc, char **argv) {
         return 3;
     }
     Glp::Link link(identity, "Linux development peer");
+    const bool files = app.arguments().contains("--files");
+    QTemporaryDir fixture;
+    if (files) {
+        if (!fixture.isValid()) return 5;
+        QFile sample(fixture.filePath("Welcome.txt"));
+        if (!sample.open(QIODevice::NewOnly | QIODevice::WriteOnly) ||
+            sample.write("GVA CONNECT Linux development peer\n") < 0) return 5;
+        sample.close();
+        auto *channel = new Files::Channel(&link);
+        QObject::connect(&link, &Glp::Link::authenticated, channel, [&, channel] {
+            if (!channel->share(fixture.path(), {"Browse files", "Read files", "Write files", "Stream media"}))
+                app.exit(6);
+            else out << "Sharing disposable test folder until disconnect" << Qt::endl;
+        });
+    }
     QObject::connect(&link, &Glp::Link::ended, &app, [&](const QString &reason) {
         out << reason << Qt::endl;
-        app.exit(4);
+        app.exit(files && link.peerName().size() ? 0 : 4);
     });
     QObject::connect(&link, &Glp::Link::latency, &app, [&](int ms) {
         out << "Authenticated TLS 1.3 GLP heartbeat " << ms << " ms" << Qt::endl;
-        app.quit();
+        if (!files) app.quit();
     });
     QTimer::singleShot(0, &link, [&] { link.join(invite); });
     return app.exec();

@@ -119,9 +119,9 @@ private slots:
         QVERIFY(window.height() <= 720);
         auto *stack = window.findChild<QStackedWidget *>();
         QVERIFY(stack);
-        for (int i : {0, 1, 2, 3, 8}) {
+        for (int i : {0, 1, 2, 3, 7, 8}) {
             window.selectPage(i);
-            QCOMPARE(stack->currentIndex(), i == 8 ? 4 : i);
+            QCOMPARE(stack->currentIndex(), i == 8 ? 4 : i == 7 ? 5 : i);
             snapshot(window, QString::number(i));
         }
         window.findChild<QLineEdit *>("deviceName")->setText("Test laptop");

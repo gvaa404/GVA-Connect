@@ -62,7 +62,7 @@ Preview Preview::load(const QString &path) {
     return {image, {}, {}};
 }
 
-void Preview::show(const QString &path, QWidget *parent) {
+void Preview::show(const QString &path, QWidget *parent, bool remote) {
     QDialog dialog(parent);
     dialog.resize(850, 560);
     dialog.setWindowTitle(QFileInfo(path).fileName());
@@ -82,7 +82,7 @@ void Preview::show(const QString &path, QWidget *parent) {
             status->setText("No application could open this file.");
     });
     const QFileInfo info(path);
-    if (info.isExecutable() || info.suffix().toLower() == "desktop") external->hide();
+    if (remote || info.isExecutable() || info.suffix().toLower() == "desktop") external->hide();
     QFutureWatcher<Preview> watcher;
     QObject::connect(&watcher, &QFutureWatcher<Preview>::finished, &dialog, [&] {
         const auto result = watcher.result();

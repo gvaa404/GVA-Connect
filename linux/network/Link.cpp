@@ -7,13 +7,16 @@
 
 namespace Glp {
 namespace {
-QJsonObject greeting(const QString &name) {
-    return {{"name", name}, {"capabilities", QJsonArray{"heartbeat"}}};
+QJsonObject greeting(const QString &name, bool files) {
+    QJsonArray caps{"heartbeat"};
+    if (files) caps.append("files-v1");
+    return {{"name", name}, {"capabilities", caps}};
 }
 
 bool validGreeting(const QJsonObject &payload) {
     return payload.size() == 2 && validName(payload["name"].toString()) &&
-           payload["capabilities"].toArray() == QJsonArray{"heartbeat"};
+           (payload["capabilities"].toArray() == QJsonArray{"heartbeat"} ||
+            payload["capabilities"].toArray() == QJsonArray{"heartbeat", "files-v1"});
 }
 }
 
@@ -118,10 +121,11 @@ void Link::encrypted() {
         socket.sessionProtocol() != QSsl::TlsV1_3 || !Identity::selfSigned(cert) ||
         peer == local.fingerprint() || (!pin.isEmpty() && peer != pin))
         return fail("Certificate fingerprint mismatch or invalid device identity.");
+    socket.setSocketOption(QAbstractSocket::LowDelayOption, 1);
     state = State::Greeting;
     if (server) return;
     requestId = randomToken();
-    auto payload = greeting(name);
+    auto payload = greeting(name, filesOffered);
     bool pairing = !token.isEmpty();
     if (pairing) payload.insert("token", token);
     token.clear();
@@ -131,32 +135,59 @@ void Link::encrypted() {
 }
 
 bool Link::send(const QString &type, const QString &id, const QJsonObject &payload) {
-    auto bytes = frame(type, id, payload);
+    return writeFrame(frame(type, id, payload));
+}
+
+void Link::enableFiles() {
+    if (state == State::Idle) filesOffered = true;
+}
+
+bool Link::sendFile(QString type, quint64 number, QJsonObject payload, QByteArray data) {
+    if (!supportsFiles() || !number || !type.startsWith("FILE_")) return false;
+    if (type == "FILE_PUT" || type == "FILE_BLOCK") {
+        bool ok = false;
+        const auto offset = payload["offset"].toString().toLongLong(&ok);
+        return ok && writeFrame(blockFrame(type == "FILE_PUT", number, offset, data));
+    }
+    return data.isEmpty() && send(type, "f" + QString::number(number), payload);
+}
+
+bool Link::writeFrame(const QByteArray &bytes) {
     return !bytes.isEmpty() && socket.isEncrypted() &&
-           socket.bytesToWrite() + socket.encryptedBytesToWrite() < limit &&
+           socket.bytesToWrite() + socket.encryptedBytesToWrite() < 3 * limit &&
            socket.write(bytes) == bytes.size();
 }
 
 void Link::read() {
     if (state == State::Ended) return;
     if (!socket.isEncrypted()) return fail("TLS is required.");
-    QList<QJsonObject> messages;
-    if (!decoder.append(socket.read(limit + 4), messages))
+    QList<Record> messages;
+    if (!decoder.receive(socket.read(limit + 4), messages))
         return fail("Invalid GLP frame or incompatible version.");
     for (const auto &message : messages)
         if (!receive(message)) return fail("Unexpected GLP message or authentication failed.");
 }
 
-bool Link::receive(const QJsonObject &message) {
+bool Link::receive(const Record &record) {
+    const auto &message = record.message;
     if (!rateWindow.isValid() || rateWindow.elapsed() >= 1000) {
         rateWindow.start();
-        framesInWindow = 0;
+        framesInWindow = fileFrames = 0;
     }
-    if (++framesInWindow > 16) return false;
     const auto type = message["type"].toString();
     const auto id = message["request_id"].toString();
     auto payload = message["payload"].toObject();
+    if (supportsFiles() && type.startsWith("FILE_")) {
+        const auto number = id.mid(1).toULongLong();
+        if (!number || id != "f" + QString::number(number) || ++fileFrames > 8192) return false;
+        emit fileMessage(type, number, payload, record.data);
+        return true;
+    }
+    if (++framesInWindow > 16) return false;
     if (state == State::Greeting) {
+        const bool requested = payload["capabilities"].toArray().contains("files-v1");
+        if (!server && requested && !filesOffered) return false;
+        filesNegotiated = filesOffered && requested;
         if (server) {
             if (!validPin(id)) return false;
             if (pin.isEmpty()) {
@@ -205,7 +236,7 @@ void Link::confirm(bool accept) {
     if (!accept) return fail("Pairing rejected.");
     state = State::Accepted;
     deadline.start(10000);
-    if (!send("ACCEPT", requestId, greeting(name))) fail("Failed to confirm the session.");
+    if (!send("ACCEPT", requestId, greeting(name, filesNegotiated))) fail("Failed to confirm the session.");
 }
 
 void Link::ready() {

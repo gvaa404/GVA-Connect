@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(GvaConnect VERSION 0.1.0 LANGUAGES CXX)
+project(GvaConnect VERSION 0.2.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -15,14 +15,14 @@ pkg_check_modules(QR REQUIRED IMPORTED_TARGET libqrencode>=4)
 
 add_library(glp STATIC
     network/Interfaces.cpp network/Protocol.cpp network/Link.cpp
-    network/Discovery.cpp security/Identity.cpp)
+    network/Discovery.cpp security/Identity.cpp files/Storage.cpp files/Channel.cpp files/Transfers.cpp)
 target_include_directories(glp PUBLIC .)
-target_link_libraries(glp PUBLIC Qt6::Network OpenSSL::Crypto)
+target_link_libraries(glp PUBLIC Qt6::Network Qt6::Concurrent OpenSSL::Crypto)
 
 add_library(desktop STATIC
-    core/Settings.cpp services/Log.cpp media/Player.cpp
+    core/Settings.cpp services/Log.cpp media/Player.cpp media/Stream.cpp
     filemanager/Preview.cpp filemanager/Browser.cpp
-    ui/Style.cpp ui/Preferences.cpp ui/Devices.cpp ui/Code.cpp ui/Window.cpp)
+    ui/RemoteFiles.cpp ui/TransferPage.cpp ui/Style.cpp ui/Preferences.cpp ui/Devices.cpp ui/Code.cpp ui/Window.cpp)
 target_include_directories(desktop PUBLIC .)
 target_link_libraries(desktop PUBLIC glp Qt6::Widgets Qt6::Concurrent PkgConfig::QR)
 
@@ -46,6 +46,13 @@ if(BUILD_TESTING)
     gva_test(tst_desktop desktop)
     target_sources(tst_desktop PRIVATE resources/resources.qrc)
     gva_test(tst_glp glp)
+    gva_test(tst_storage glp)
+    gva_test(tst_files glp)
+    gva_test(tst_stream desktop)
+    gva_test(tst_file_ui desktop)
+    target_sources(tst_file_ui PRIVATE resources/resources.qrc)
+    add_dependencies(tst_files gva-test-peer)
+    set_tests_properties(tst_files PROPERTIES TIMEOUT 90)
     add_dependencies(tst_glp gva-test-peer)
     gva_test(tst_pairing_ui desktop)
     target_sources(tst_pairing_ui PRIVATE resources/resources.qrc)

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Linux 0.2.0 development build
+
+* Added the optional GLP files-v1 extension, shared binary vectors and a
+  temporary file-sharing mode in the Linux development peer.
+* Added an approved folder per session, paged remote browsing, per-peer
+  permissions and owner confirmation for folder creation, moves and deletion.
+* Added queued uploads and downloads with SHA-256 verification, no-replace
+  publication, pause, resume, cancellation, retry and progress reporting.
+* Added bounded remote previews and seekable MPV playback over GLP.
+
+### Linux 0.1.0 development build
+
 * Established the Linux build, dependency audit and GLP 1.0 design.
 * Added a Qt desktop, persistent themes and settings, local browser, bounded
   previews, MPV integration, tray support and user-level install scripts.

@@ -22,9 +22,13 @@ public:
     QString peerName() const { return remoteName; }
     QString peerAddress() const;
     bool online() const;
+    void enableFiles();
+    bool supportsFiles() const { return online() && filesNegotiated; }
+    bool sendFile(QString type, quint64 number, QJsonObject payload, QByteArray data = {});
 signals:
     void approvalNeeded(QString name, QString fingerprint);
     void authenticated();
+    void fileMessage(QString type, quint64 number, QJsonObject payload, QByteArray data);
     void latency(int ms);
     void ended(QString reason);
 private:
@@ -33,7 +37,8 @@ private:
     void prepare();
     void encrypted();
     void read();
-    bool receive(const QJsonObject &message);
+    bool receive(const Record &record);
+    bool writeFrame(const QByteArray &bytes);
     bool send(const QString &type, const QString &request, const QJsonObject &payload = {});
     void ready();
     void ping();
@@ -49,6 +54,9 @@ private:
     int framesInWindow = 0;
     quint64 sequence = 0;
     bool server = false;
+    bool filesOffered = false;
+    bool filesNegotiated = false;
+    int fileFrames = 0;
     bool awaitingPong = false;
 };
 }

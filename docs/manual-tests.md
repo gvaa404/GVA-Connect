@@ -6,7 +6,7 @@ redacted. Steps for future phases are acceptance criteria, not available feature
 ## Desktop
 
 1. At 1366×768 launch the Release build. Check keyboard focus, Ctrl+1 through
-   Ctrl+4 and Ctrl+9, tray restoration, high DPI, dark/light/system selection
+   Ctrl+4, Ctrl+8 and Ctrl+9, tray restoration, high DPI, dark/light/system selection
    after restart, reset cancellation and duplicate launch handling.
 2. In Files, navigate back, forward and up, type a path, filter a folder, and
    switch grids. Open text above 256 KiB, unreadable paths, a rotated JPEG,
@@ -15,6 +15,25 @@ redacted. Steps for future phases are acceptance criteria, not available feature
 3. Run `./scripts/profile-linux.py` for an isolated offscreen baseline. Compare
    with `ps -C gva-connect -o pid,rss,pcpu,etime` after a minute on the actual
    desktop. Record startup, idle and transfer measurements separately.
+
+## Linux file sharing
+
+1. Follow the [loopback instructions](../README.md#test-the-connection-locally)
+   with `./build/Release/gva-test-peer --files`. Preview `Welcome.txt`.
+   Drop two local files onto the listing. Check progress in Transfers, then
+   download to a fresh folder. Compare SHA-256 on both copies. Try a duplicate
+   and confirm that the existing file is unchanged.
+2. On two Linux desktops, verify no share on connect. Share a disposable
+   subfolder with browse alone. Verify metadata is visible and downloads,
+   uploads and playback fail. Stop sharing. Add read and stream, refresh on
+   the other desktop and seek backwards in a video. Stop sharing during
+   playback and check that no new data arrives after buffered bytes run out.
+3. Add write and delete. Reject a folder request, then approve one. Move a
+   file into it and verify that deletion of the nonempty folder fails.
+   Delete the file and the empty folder only after reviewing each prompt.
+4. Pause and resume a large upload. Cancel another, disconnect during a
+   download and check both destinations for partial files. Reconnect using
+   saved pins and verify both folders stay private until approved again.
 
 ## Local networking and future hardware checks
 

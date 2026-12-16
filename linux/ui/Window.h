@@ -4,6 +4,7 @@
 #include "media/Player.h"
 #include <QMainWindow>
 
+class QTabWidget;
 class Devices;
 class Browser;
 class QButtonGroup;
@@ -37,4 +38,6 @@ private:
     Devices *devicePanel;
     QProgressBar *capacity;
     Browser *browser;
+    QTabWidget *fileTabs;
+    QLabel *recentTransfer, *shareIndicator;
 };

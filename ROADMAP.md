@@ -3,6 +3,10 @@
 See [progress](PROGRESS.md) for evidence. Each phase needs a build, automated
 tests, manual checks where possible and an explicit record of remaining gaps.
 
+The Linux implementation now reaches Phase 3 with loopback peer tests.
+Physical network trials remain open. Phase 4 starts with the
+[Android prerequisites](docs/android.md) and shared GLP test vectors.
+
 | Phase | Deliverable | Acceptance check |
 | --- | --- | --- |
 | 0 | Environment audit, CMake, repository layout, GLP 1.0 and trust design | Reproducible Qt dependency check and build |

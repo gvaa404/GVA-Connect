@@ -18,7 +18,7 @@ file, input or system privileges by default. Revoke by fingerprint.
 
 ## Control record
 
-Each record starts with a four-byte unsigned big-endian byte count, excluding
+Each control record starts with a four-byte unsigned big-endian byte count, excluding
 the prefix, then 1 to 65536 bytes of UTF-8 JSON. Receivers must accumulate
 partial reads, handle coalesced records and reject invalid lengths before
 allocation. A record is an object with exactly these keys.
@@ -35,13 +35,12 @@ errors. Never dispatch privileged requests before authentication and grants.
 See [test vectors](../test-vectors/) and [progress](../../PROGRESS.md) for the
 implemented subset. Further operations require explicit negotiation.
 
-## Reserved categories
+## Extensions
 
-Discovery, pairing, authentication, device info and heartbeat precede file
-listing, upload, download, operations, streaming, media control, remote input and
-screen, clipboard, notifications and permission management. Future file streams
-need a negotiated binary frame type, transfer ID, offset, bounded chunks,
-backpressure, cancellation and final SHA-256. No raw paths or shell commands.
+The files-v1 extension below covers directory listings, transfers, file
+management and seekable media. Device information, media control, input,
+screen sharing, clipboard, notification and permission management messages
+remain reserved. No remote shell or arbitrary command messages are allowed.
 
 ## Linux heartbeat profile
 
@@ -56,7 +55,11 @@ as gva-connect.local. That name alone grants no trust.
 Use the [envelope schema](../schemas/control.schema.json) and
 [wire examples](../test-vectors/control.json). Hex examples include the
 length prefix. Missing decoded fields mean rejection. Object key order has
-no significance. The current profile accepts exactly one capability, heartbeat.
+no significance. The baseline capability array is `["heartbeat"]`. A file-capable client offers
+`["heartbeat","files-v1"]` in PAIR or AUTH. ACCEPT returns the intersection in
+the same order. A host accepting a heartbeat-only client does not enable the
+file extension. A client rejects an unoffered extension. Use matching versions
+on both devices since pre-extension hosts may reject an extended offer.
 The first request ID is a fresh 32-byte random value encoded in hex.
 
 | Sender | Type | Payload and precondition |
@@ -74,8 +77,7 @@ only after a matching token. Reject a mismatched greeting, replayed ID,
 unauthorized type or extra payload fields by closing the socket. Host approval
 has a 60-second deadline. The TLS handshake has a 10-second deadline. The
 client measures the first heartbeat immediately and repeats every 10 seconds.
-A missing heartbeat or response for 25 seconds ends the session. No application
-data other than this profile is accepted.
+A missing heartbeat or response for 25 seconds ends the session. File operations require an authenticated session with files-v1 negotiated.
 
 ## Discovery
 
@@ -89,3 +91,70 @@ No credentials or device names are in the application advertisement.
 Never use discovery to select a trust anchor. Resolve within the selected
 network, cap the result list at 32, and require explicit user selection.
 Discovery is best effort. Always allow manual entry.
+
+## File extension files-v1
+
+Each direction has an independent request counter starting at 1. Control IDs
+are `f` followed by the unsigned decimal counter, with no leading zeros. The
+response echoes the ID. Only one outstanding request per direction is allowed.
+A peer may upload and serve the other peer concurrently. Sequence violations,
+unexpected responses and timeouts close the session. The normal request
+deadline is 30 seconds, raised to 65 seconds for confirmation dialogs.
+Heartbeats remain independent. The transport limits heartbeat and handshake
+traffic to 16 records per second and file traffic to 8192 records per second.
+
+All paths are UTF-8 relative to one session-specific directory. An empty
+path denotes its root for listing only. Reject absolute paths, backslashes,
+empty components, hidden names (including dot and dot-dot), control characters,
+components over 255 bytes and paths over 2048 bytes. Do not normalize Unicode.
+File sizes and offsets are decimal strings in JSON, with values from zero
+through 2^63−1. Modification times are Unix seconds as signed decimal strings.
+
+| Type | Payload | Response |
+| --- | --- | --- |
+| FILE_LIST | `root`, `path`, `next` boolean | FILE_OK with `root`, `entries` and `more` boolean |
+| FILE_OPEN | `root`, `path`, `mode` of read, write or stream, `size` (zero except on writes) | FILE_OK with `size` |
+| FILE_GET | `offset` | Binary D record with the same offset |
+| Binary U | Offset and file bytes | FILE_OK with next `offset` |
+| FILE_FINISH | For uploads `sha256` in lowercase hex, otherwise empty object | FILE_OK with `sha256` |
+| FILE_CANCEL | Empty object | FILE_OK and discard any partial bytes |
+| FILE_MANAGE | `root`, `action` of mkdir, move or remove, `path`, `target` (empty except for moves) | FILE_OK after explicit approval |
+
+The initial listing is `{"root":"","path":"","next":false}`. The returned root
+is an opaque 64-digit lowercase hex value regenerated on every share. Include
+it in subsequent requests. Entries have `name`, `directory` boolean, `size` and
+`modified`. At most 64 entries and 512 examined names per page. Set `next` to
+true on the same folder to advance its cursor. An empty page may have more
+results. Restart from the root after a share change. Discovery and trust alone
+do not grant access. Each side must explicitly choose its own shared folder.
+
+### Binary data
+
+The most significant bit of the four-byte length prefix marks a binary frame.
+The bottom 31 bits count the remaining bytes. Integers are unsigned big-endian.
+
+| Byte offset including prefix | Bytes | Field |
+| --- | --- | --- |
+| 4 | 1 | ASCII U (upload request) or D (download response) |
+| 5 | 8 | Request counter, nonzero |
+| 13 | 8 | File offset, high bit clear |
+| 21 | 1–61440 | File bytes |
+
+See [binary test vectors](../test-vectors/files.json). A missing type means
+reject the record. FILE_PUT and FILE_BLOCK are internal names for U and D.
+They are forbidden as JSON. No binary frames are accepted before authentication.
+
+A single open file per direction binds the following frames. Start sequential
+transfers at offset zero. Wait for the current response before sending more.
+When paused, retain the session and both offsets while heartbeats continue.
+After the last byte, including for empty files, finish with SHA-256 of the
+whole byte sequence. A receiver only publishes a verified file at an unused
+name. Never retry a publication automatically after an ambiguous disconnect.
+Cancellation or disconnect drops incomplete files. Restart interrupted jobs
+from zero on a new session. A stream instead allows random offsets below the
+file size and ends with FILE_CANCEL. TLS protects range data in transit.
+Whole-file digests apply to completed file transfers.
+
+FILE_ERROR carries a `code`. Defined codes are NOT_SHARED, DENIED, PATH,
+EXISTS, MISSING, NO_SPACE, UNSUPPORTED, CHANGED, INTEGRITY, BUSY, INVALID, IO
+and REJECTED. Responses do not contain local absolute paths or error traces.

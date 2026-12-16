@@ -7,7 +7,7 @@ Player::Player(QObject *parent) : QObject(parent) {
     process.setStandardOutputFile(QProcess::nullDevice());
     process.setStandardErrorFile(QProcess::nullDevice());
     connect(&process, &QProcess::started, this, [this] {
-        emit playing(QFileInfo(process.arguments().last()).fileName());
+        emit playing(streamName.isEmpty() ? QFileInfo(process.arguments().last()).fileName() : streamName);
     });
     connect(&process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) emit failed("Could not launch MPV. Check its installation.");
@@ -43,6 +43,7 @@ void Player::play(const QString &path) {
     if (!file.isFile() || !file.isReadable() || !supports(path))
         return emit failed("Choose a readable local audio or video file.");
     stopping = false;
+    streamName.clear();
     process.start(executable, {"--no-config", "--load-scripts=no", "--ytdl=no",
         "--access-references=no", "--force-window=yes", "--", file.absoluteFilePath()});
 }
@@ -55,4 +56,21 @@ void Player::stop() {
     QTimer::singleShot(2000, this, [this, pid] {
         if (stopping && active() && process.processId() == pid) process.kill();
     });
+}
+
+void Player::playStream(const QString &name, const QByteArray &url, const QByteArray &token) {
+    const auto executable = QStandardPaths::findExecutable("mpv");
+    if (active() || executable.isEmpty()) return emit failed("Stop current playback or check the MPV installation.");
+    streamName = name;
+    stopping = false;
+    auto environment = QProcessEnvironment::systemEnvironment();
+    for (auto key : environment.keys())
+        if (key.endsWith("_proxy", Qt::CaseInsensitive)) environment.remove(key);
+    process.setProcessEnvironment(environment);
+    process.start(executable, {"--no-config", "--load-scripts=no", "--ytdl=no", "--access-references=no",
+        "--force-window=yes", "--no-resume-playback", "--cache-on-disk=no", "--demuxer-max-bytes=8MiB",
+        "--demuxer-max-back-bytes=2MiB", "--force-media-title=GVA CONNECT", "--include=/dev/stdin", "--", QString::fromLatin1(url)});
+    // Keep the private bearer token out of process arguments and logs.
+    process.write("http-header-fields=\"Authorization: Bearer " + token + "\"\n");
+    process.closeWriteChannel();
 }

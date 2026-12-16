@@ -7,9 +7,7 @@ Only verify fingerprints on screens you control. Reject unexpected connections.
 
 Follow [GLP](shared/protocol/GLP.md) for identity and authentication. Treat device
 names, IPs, discovery records, paths, file contents and remote messages as
-untrusted. Local browsing never grants network file access. Future transfers
-must resolve relative to an approved directory descriptor, reject traversal and
-symlink escapes, and use exclusive temporary files and no-replace finalization.
+untrusted. Local browsing never grants network file access.
 Do not grant remote execution. Destructive and system actions require confirmation.
 
 Use a normal account. Protect local application data with user-only permissions.
@@ -23,10 +21,11 @@ see [TLS 1.3](https://www.rfc-editor.org/rfc/rfc8446.html) and
 The application opens no GLP listener at startup. Each invitation or trusted
 listener takes at most one connection. This limits attempts but lets another
 machine on the subnet consume the invitation. Issue a new invitation if that
-happens. GLP currently allows only the heartbeat profile. A socket exceeding
-16 incoming control messages in one second is dropped. No file, clipboard,
-notification or remote input operations are dispatched. Do not rely on a
-future grant until the associated feature is implemented and reviewed.
+happens. GLP supports heartbeats and the optional files-v1 extension.
+The Linux implementation limits each connection to 16 handshake and heartbeat
+records and 8,192 file records per second. Peers may have one file request
+outstanding in each direction. Clipboard, notifications and remote input
+remain unavailable.
 
 The local certificate and unencrypted private key are in
 `$XDG_DATA_HOME/gva-connect/identity.pem` (default ~/.local/share/gva-connect).
@@ -38,3 +37,39 @@ Keep the pairing code out of synchronized clipboards, screenshots and logs.
 Development identities expire after five years. Automated rotation and
 production security review are pending. Always pair again after identity
 replacement and revoke stale trust on the other device.
+
+## Shared folders
+
+* Pairing leaves all folders private. Both parties must negotiate files-v1.
+  The owner reviews one directory and its grants per live session. Saved
+  choices prefill the dialog. Each share has a new opaque identifier.
+  Stopping sharing, disconnecting or saving different permissions revokes
+  access. Revocation cannot recover bytes already delivered or buffered.
+* Share a dedicated folder with only the intended contents. Browse exposes
+  visible names and metadata. Read permits copying, including media. Stream
+  adds seekable playback to read access. Write allows new uploads without
+  another prompt and could consume free space. The owner must confirm each
+  new folder, move, rename or permanent deletion. A move requires write and
+  delete. Only single files and empty directories can be deleted.
+* Linux holds the selected directory open. Relative lookups use
+  [openat2](https://man7.org/linux/man-pages/man2/openat2.2.html) with
+  resolution beneath that descriptor, without symlinks or mount crossings.
+  Hidden components, traversal, special files and multiply linked regular
+  files are excluded. Never replace these checks with a string prefix test.
+  Avoid moving a shared directory or editing files during a transfer.
+* The receiver writes an unnamed mode-0600
+  [temporary file](https://man7.org/linux/man-pages/man2/open.2.html).
+  It checks the length and SHA-256, flushes the file and publishes it with
+  `linkat` only if the destination is free. Moves use
+  [renameat2](https://man7.org/linux/man-pages/man2/rename.2.html) with
+  `RENAME_NOREPLACE`. Unsupported filesystems fail closed. A disconnect near
+  completion can lose the acknowledgment after publication. Check the target
+  before retrying. A matching hash verifies the transmitted bytes. Only
+  open content from sources you trust.
+* The remote viewer downloads up to 32 MiB into a private temporary directory
+  and removes the file on closing the preview. A crash may leave a verified
+  preview behind. The viewer disables external application launch for remote
+  previews. Media ranges travel over GLP. A temporary HTTP listener on
+  127.0.0.1 bridges them to local MPV. A fresh bearer token is supplied via
+  standard input. The player disables scripts, external references and disk
+  caching for streams. Close playback or disconnect to stop the bridge.

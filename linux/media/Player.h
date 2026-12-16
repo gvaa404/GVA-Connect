@@ -10,6 +10,7 @@ public:
     static bool supports(const QString &path);
     bool active() const;
     void play(const QString &path);
+    void playStream(const QString &name, const QByteArray &url, const QByteArray &token);
     void stop();
 signals:
     void playing(QString name);
@@ -17,5 +18,6 @@ signals:
     void failed(QString reason);
 private:
     QProcess process;
+    QString streamName;
     bool stopping = false;
 };

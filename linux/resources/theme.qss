@@ -51,3 +51,7 @@ QSpinBox::up-button, QSpinBox::down-button { width: 22px; border: none; }
 QSpinBox::up-arrow, QSpinBox::down-arrow { width: 10px; height: 10px; }
 QSpinBox::down-arrow { image: url(:/arrow.svg); }
 QSpinBox::up-arrow { image: url(:/up.svg); }
+QTabWidget::pane { border: none; border-top: 1px solid @line; }
+QTabBar::tab { padding: 10px 16px; color: @muted; background: @bg; border-bottom: 2px solid transparent; }
+QTabBar::tab:selected { color: @accent; border-bottom: 2px solid @accent; }
+QTabBar::tab:hover { background: @hover; }

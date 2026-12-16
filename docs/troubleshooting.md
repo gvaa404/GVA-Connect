@@ -10,7 +10,9 @@
 * Cannot open a second window — check the tray for the running instance and
   verify the user runtime directory is writable.
 * Missing previews — verify ffmpeg, poppler-utils and Qt image plugins. Use
-  the default app action for unsupported formats. MPV must be on PATH.
+  the default app action for unsupported local formats. Download a trusted
+  remote file first if it exceeds 32 MiB or has no built-in preview. MPV
+  must be on PATH for local playback and streaming.
 * Network unavailable — refresh the interface list after changing networks.
   Check both devices are on the same private subnet. Hotspots can suppress
   multicast or isolate clients. Use the invitation address directly. If local
@@ -26,3 +28,12 @@
 * If local TCP tests cannot bind inside a restricted build environment, use
   a normal user terminal with loopback networking. The test peer accepts
   loopback invitations only. The system firewall should remain enabled.
+* No shared folder — use matching builds. Choose a visible subfolder on the
+  owner device. The filesystem root, your entire home, hidden directories
+  and symlink paths are refused. Choose **Refresh** on the other device.
+  After changing grants, approve the folder again. Stream needs both read
+  and streaming permissions.
+* Cannot receive a file — choose a writable Linux filesystem with free space,
+  `O_TMPFILE` and hard-link support. Check for an existing item of the same
+  name. Change the name or destination and start a new job. If you lose
+  the connection, check the destination before sending again.

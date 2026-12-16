@@ -77,7 +77,7 @@ event-loop callback in 0.892 s, used 67,456 KiB RSS and averaged 0.20% of one
 core over ten seconds after a three-second settling period. These are short
 local measurements, not sustained performance or transfer benchmarks.
 
-### Remaining verification and work
+### Open items at the end of Phase 2
 
 Test two physical hosts, QR scanning, multicast, directed broadcasts, IPv6,
 firewall policy, hotspot isolation and USB tethering. The Linux app generates a
@@ -86,9 +86,8 @@ stored but all privileged protocols remain unavailable. Automatic reconnect,
 live interface-change monitoring, richer capability negotiation and structured
 wire error responses are pending. Discovery currently refreshes on demand.
 
-Next implement the Phase 3 approved-root boundary and transfer tests before
-allowing remote file access. No remote files, streaming, input, notifications
-or clipboard operations are available. Phase 4 needs the Android setup above.
+File access and streaming were deferred to Phase 3. Remote input, notifications
+and clipboard operations remain unavailable. Phase 4 needs the Android setup above.
 No physical Moto G34, cross-device or production security validation was performed.
 
 ### Final verification for this milestone
@@ -111,3 +110,75 @@ From the repository root run
 
 Use `./scripts/package-linux.sh` to regenerate the development package.
 The [README](README.md) includes loopback testing instructions.
+
+## Phase 3 — Linux peer file sharing and streaming
+
+The 0.2.0 development build adds a negotiated files-v1 extension in
+linux/network, the [wire contract](shared/protocol/GLP.md) and
+[binary examples](shared/test-vectors/files.json). Heartbeat-only sessions
+remain supported. A new `--files` mode in tests/peer.cpp shares a disposable
+directory on loopback using its own temporary identity.
+
+* linux/files contains the approved directory boundary, paging, permission
+  checks and transfer queue. A peer can browse one explicitly approved
+  directory per session. Creating folders, moving, renaming and deleting
+  require a second confirmation on the owner device. A new share rotates
+  the directory identifier. The saved grants never auto-share a folder.
+* Each peer may originate one request at a time while serving the other.
+  Disk work runs through Qt Concurrent with blocks up to 60 KiB. Receivers
+  publish a new file only after length and SHA-256 checks. Cancellation and
+  failed transfers drop the anonymous temporary file.
+* linux/ui adds the Connected device tab, sharing indicator and Transfers
+  page. The queue shows progress, average speed, estimated time remaining,
+  pause, resume, cancel, retry and access to the local download folder.
+  Non-media previews use verified temporary copies up to 32 MiB.
+* linux/media adds seekable GLP reads and an authenticated loopback adapter
+  for MPV. The first test exposed an incompatibility between a standard-input
+  playlist and MPV's external reference restrictions. The player now receives
+  its private authorization header on standard input with external references
+  still disabled.
+
+### Linux verification
+
+* All eight CTest suites passed in Debug (10.45 seconds) and Release
+  (10.77 seconds) with zero Qt skips. The sandbox blocks sockets, so the tests used the host loopback
+  interface. The four added suites are tst_storage, tst_files, tst_stream
+  and tst_file_ui. Qt offscreen screenshots covered the 1100×670 desktop and
+  845×500 connected browser and queue. UI tests exercised folder navigation,
+  text preview, the owner's Yes and No buttons, stopping sharing and clearing
+  the listing on disconnect.
+* A separate Linux test process paired and returned matching uploaded bytes.
+  In-process TLS tests sent a 5 MiB + 22 byte file in both directions, checked
+  SHA-256, empty files, simultaneous uploads in opposite directions, pause
+  and resume, cancellation, retry and connection loss. Tests also exercised
+  grant denial, stale shares, invalid paths, hard links, symlink replacement,
+  checksum mismatch, a concurrent name conflict and same-size source edits.
+  A sparse file test read four bytes at a 5 GiB offset.
+* An FFmpeg-generated MP4 played through real MPV with null audio and video
+  output. The stream test rejected missing permissions and missing local
+  authorization, then compared three byte ranges including a backwards seek.
+* Both builds launched under XFCE on X11 using disposable profiles. Release
+  reached its first event-loop callback in 0.452 seconds. After settling for
+  three seconds it averaged 0.00% of one core at scheduler tick resolution
+  over ten idle seconds and used 69,800 KiB RSS. This short sample excludes
+  active transfers and playback.
+* The user installer and uninstaller passed the disposable-home checks,
+  including cancellation and protection of existing or modified files.
+  CPack generated build/packages/gva-connect_0.2.0_amd64.deb. Inspection
+  confirmed the package contains the executable, launcher and SVG icon.
+  No system installation was performed.
+
+### Current limits
+
+Remote browsing loads at most 4,096 entries per folder. Sorting and filtering
+cover loaded items. The session queue holds 256 records. Pause and resume
+require the same live connection. Reconnect, reapprove and restart interrupted
+transfers from zero. There is no recursive folder transfer, persistent
+SQLite history, remote grid or remote thumbnail cache yet. A Linux filesystem
+with anonymous temporary file and hard-link support is required to receive.
+
+The next milestone is Android interoperability. The environment check still
+reports missing sdkmanager, Android platform 35, build-tools 35.0.0 and the
+project Gradle wrapper. The [setup notes](docs/android.md) cover prerequisites.
+Two physical hosts, long multi-GB transfers, hardware playback, a Moto G34,
+router, hotspot and tethering tests, and production security review remain open.

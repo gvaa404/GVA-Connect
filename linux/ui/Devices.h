@@ -4,6 +4,7 @@
 #include <QWidget>
 #include <QPointer>
 
+namespace Files { class Channel; }
 class QComboBox;
 class QCheckBox;
 class QLabel;
@@ -14,6 +15,7 @@ public:
     Devices(const Settings &settings, QWidget *parent = nullptr);
     void refresh();
 signals:
+    void filesReady(Files::Channel *channel);
     void connectionChanged(QString name, QString description);
 private:
     Glp::Link *createLink();

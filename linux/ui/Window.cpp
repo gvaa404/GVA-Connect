@@ -2,6 +2,9 @@
 #include "Style.h"
 #include "Preferences.h"
 #include "Devices.h"
+#include "RemoteFiles.h"
+#include "TransferPage.h"
+#include <QTabWidget>
 #include "filemanager/Browser.h"
 #include "network/Interfaces.h"
 #include "services/Log.h"
@@ -16,6 +19,7 @@
 #include <QStatusBar>
 #include <QStorageInfo>
 #include <QSystemTrayIcon>
+#include <QTextDocument>
 #include <QTimer>
 
 using namespace Ui;
@@ -64,7 +68,7 @@ Window::Window() {
         side->addWidget(b);
         b->setCheckable(true);
         nav->addButton(b, i);
-        if (i >= 4 && i < 8) {
+        if (i >= 4 && i < 7) {
             b->setEnabled(false);
             b->setToolTip("Unavailable in this development build");
         } else {
@@ -92,7 +96,8 @@ Window::Window() {
     selector->addItem("This computer");
     selector->addItem("Manage devices…");
     connect(selector, &QComboBox::activated, this, [this](int i) {
-        if (i > 0) selectPage(1);
+        if (i == 1) selectPage(1);
+        if (i == 2) { selectPage(2); fileTabs->setCurrentIndex(1); }
         selector->setCurrentIndex(0);
     });
     top->addWidget(selector);
@@ -102,11 +107,23 @@ Window::Window() {
     main->addWidget(pages, 1);
     pages->addWidget(overview());
     pages->addWidget(devices());
-    pages->addWidget(browser = new Browser);
+    auto *transfers = new TransferPage;
+    fileTabs = new QTabWidget;
+    fileTabs->addTab(browser = new Browser, "This computer");
+    auto *remote = new RemoteFiles(settings, &player, transfers);
+    fileTabs->addTab(remote, "Connected device");
+    pages->addWidget(fileTabs);
+    connect(devicePanel, &Devices::filesReady, this, [this, remote](Files::Channel *channel) {
+        remote->attach(channel);
+        fileTabs->setTabText(1, "Connected device");
+    });
+    connect(remote, &RemoteFiles::showTransfers, this, [this] { selectPage(7); });
+    connect(remote, &RemoteFiles::showMedia, this, [this] { selectPage(3); });
     connect(browser, &Browser::mediaSelected, this, &Window::play);
     pages->addWidget(media());
     auto *prefs = new Preferences(settings);
     pages->addWidget(prefs);
+    pages->addWidget(transfers);
     connect(prefs, &Preferences::saved, this, [this](Settings value) {
         settings = value;
         applyTheme(settings.theme);
@@ -124,7 +141,20 @@ Window::Window() {
     });
     statusBar()->setSizeGripEnabled(false);
     statusBar()->addWidget(network = label(""), 1);
-    statusBar()->addPermanentWidget(label("No active transfers"));
+    shareIndicator = label("", "success");
+    statusBar()->addPermanentWidget(shareIndicator);
+    connect(remote, &RemoteFiles::sharingChanged, this, [this](QString description) {
+        shareIndicator->setText(description.isEmpty() ? "" : "Sharing a folder");
+        shareIndicator->setToolTip(description);
+    });
+    auto *activity = label("No active transfers");
+    statusBar()->addPermanentWidget(activity);
+    connect(transfers, &TransferPage::summary, this, [this, activity](QString status, QString latest) {
+        activity->setText(status);
+        recentTransfer->setText(latest.isEmpty() ? "No transfers yet" :
+            recentTransfer->fontMetrics().elidedText(latest, Qt::ElideMiddle, 250));
+        recentTransfer->setToolTip(latest.isEmpty() ? QString() : Qt::convertFromPlainText(latest));
+    });
     selectPage(0);
 }
 
@@ -139,7 +169,7 @@ void Window::selectPage(int index) {
     if (!nav->button(index) || !nav->button(index)->isEnabled()) return;
     title->setText(titles[index]);
     nav->button(index)->setChecked(true);
-    pages->setCurrentIndex(index == 8 ? 4 : index);
+    pages->setCurrentIndex(index == 8 ? 4 : index == 7 ? 5 : index);
     if (index == 0 || index == 1) refresh();
 }
 
@@ -178,6 +208,7 @@ QWidget *Window::overview() {
     box->addLayout(actions);
     connect(files, &QPushButton::clicked, this, [this] { selectPage(2); });
     connect(downloads, &QPushButton::clicked, this, [this] {
+        fileTabs->setCurrentIndex(0);
         browser->navigate(settings.downloads);
         selectPage(2);
     });
@@ -204,7 +235,7 @@ QWidget *Window::overview() {
     auto *empty = label("");
     empty->setPixmap(icon("Transfers", "#7c90af").pixmap(28));
     recent->addWidget(empty, 0, Qt::AlignHCenter);
-    recent->addWidget(label("No transfers yet", "muted"), 0, Qt::AlignHCenter);
+    recent->addWidget(recentTransfer = label("No transfers yet", "muted"), 0, Qt::AlignHCenter);
     recent->addStretch();
     return widget;
 }
@@ -227,8 +258,8 @@ QWidget *Window::media() {
     auto *widget = new QWidget;
     auto *box = page(widget);
     auto *area = panel(box);
-    area->addWidget(label("Local playback", "section"));
-    area->addWidget(label("Play audio or video in a separate MPV window.", "muted"));
+    area->addWidget(label("MPV playback", "section"));
+    area->addWidget(label("Open local media or play a shared file from Files → Connected device.", "muted"));
     area->addStretch();
     playback = label("Choose a media file to begin.", "muted");
     playback->setWordWrap(true);

@@ -1,6 +1,7 @@
 #include "network/Discovery.h"
 #include <QListWidget>
 #include "Devices.h"
+#include "files/Channel.h"
 #include "Style.h"
 #include "Code.h"
 #include "network/Interfaces.h"
@@ -121,6 +122,7 @@ Link *Devices::createLink() {
         return nullptr;
     }
     link = new Link(identity, settings.name, this);
+    auto *files = new Files::Channel(link);
     updateControls();
     connect(link, &Link::ended, this, [this](QString reason) {
         Log::record(Log::Event::LinkEnded);
@@ -143,13 +145,14 @@ Link *Devices::createLink() {
         connect(link, &Link::ended, ask, &QDialog::reject);
         ask->open();
     });
-    connect(link, &Link::authenticated, this, [this] {
+    connect(link, &Link::authenticated, this, [this, files] {
         if (!trust.remember(link->peerId(), link->peerName())) {
             link->stop();
             status->setText("Could not save trust. Session closed.");
             return;
         }
         Log::record(Log::Event::LinkStarted);
+        if (files->online()) emit filesReady(files);
         status->setText("Connected to " + link->peerName() + "   ·   " + link->peerAddress() + "   ·   TLS 1.3");
         emit connectionChanged(link->peerName(), status->text());
         refresh();
@@ -253,12 +256,16 @@ void Devices::permissions() {
     dialog.setWindowTitle("Device permissions");
     auto *box = new QVBoxLayout(&dialog);
     box->addWidget(label("Saved permissions for " + trust.name(id), "section"));
-    box->addWidget(label("Only heartbeats are supported in this build. These grants are inactive.", "muted"));
+    box->addWidget(label("Changing permissions stops sharing. Select a folder in Files to share again.", "muted"));
     QList<QCheckBox *> options;
     const auto saved = trust.grants(id);
     for (const auto &grant : Trust::permissions()) {
         auto *option = new QCheckBox(grant);
         option->setChecked(saved.contains(grant));
+        if (!QStringList{"Browse files", "Read files", "Write files", "Delete files", "Stream media"}.contains(grant)) {
+            option->setEnabled(false);
+            option->setToolTip("Unavailable in this build");
+        }
         options.append(option);
         box->addWidget(option);
     }
@@ -269,6 +276,9 @@ void Devices::permissions() {
     if (dialog.exec() != QDialog::Accepted) return;
     QStringList chosen;
     for (auto *option : options) if (option->isChecked()) chosen << option->text();
+    if (link && link->peerId() == id) {
+        if (auto *session = link->findChild<Files::Channel *>()) session->unshare();
+    }
     if (!trust.setGrants(id, chosen)) status->setText("Cannot save device permissions.");
 }
 

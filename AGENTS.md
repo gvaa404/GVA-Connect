@@ -9,7 +9,8 @@ approval. Ask before sudo, major installations, or destructive operations.
 
 * linux/ is C++17 and Qt 6.4 Widgets with CMake and Ninja. Keep src/ for startup,
   core/ for state and settings, ui/ for views and QSS, filemanager/ for browsing,
-  media/ for MPV, integrations/ for desktop hooks, security/ for identity and
+  files/ for approved folders and transfers, media/ for MPV and seekable streams,
+  integrations/ for desktop hooks, security/ for identity and
   authorization, network/ for GLP, services/ for lifecycle, remote/ for adapters.
 * android/ is reserved for Kotlin, Compose, coroutines, Android Keystore and
   user-selected Storage Access Framework grants. No web UI, cloud dependency
