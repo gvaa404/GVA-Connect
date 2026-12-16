@@ -73,3 +73,28 @@ replacement and revoke stale trust on the other device.
   127.0.0.1 bridges them to local MPV. A fresh bearer token is supplied via
   standard input. The player disables scripts, external references and disk
   caching for streams. Close playback or disconnect to stop the bridge.
+
+## Android development client
+
+The app generates a P-256 identity through
+[Android Keystore](https://developer.android.com/privacy-and-security/keystore).
+It requires a self-signed server certificate matching the exact invitation
+or saved desktop pin before sending the invitation token. The connection's
+trust manager verifies the leaf's validity period, self-signature and
+SHA-256 fingerprint. It requires a certificate authorized for digital
+signatures and TLS server authentication. It rejects CA
+certificates and chains with extra certificates. A discovered service is
+only an address hint. Check the phone fingerprint on the desktop. The app
+saves desktop pins, names and addresses in private preferences and excludes
+its data from backup. Forget the peer at both ends when retiring a device.
+
+The QR scanner asks for camera access on demand. Manual entry is available.
+Phone files are selected via the
+[system picker](https://developer.android.com/training/data-storage/shared/documents).
+The app does not request broad storage access. A phone folder requires a
+second confirmation, only grants reads and optionally allows random access
+for media. Desktop uploads into the phone folder and file management requests
+are refused. Android downloads use a new pending MediaStore row, published
+after verification. An abrupt process death can leave a pending row for
+provider cleanup. Media3 reads authenticated file blocks via a custom data
+source. Playback stops when the activity leaves the foreground.

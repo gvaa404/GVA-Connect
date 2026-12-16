@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Android companion development
+
+* Added the Kotlin/Compose client, Android Keystore identity, private pairing,
+  NSD discovery, trusted reconnect, file browsing, transfers, session-only
+  read-only folder sharing and Media3 playback code.
+* Added shared protocol checks and a JVM-to-Qt interoperability test.
+  Physical phone validation is pending.
+
 ### Linux 0.2.0 development build
 
 * Added the optional GLP files-v1 extension, shared binary vectors and a

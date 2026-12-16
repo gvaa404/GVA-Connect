@@ -1,29 +1,113 @@
-# Android build prerequisites for Phase 4
+# Android companion development
 
-Target a local development build with compile/target API 35, build tools 35.0.0,
-Android Gradle Plugin 8.7.3, Gradle 8.9 and the installed JDK 21. Proposed minSdk
-26 keeps notification channels and modern background limits available. Verify
-the phone's actual OS and TLS 1.3 provider before pairing. Android 10 or newer
-is the intended platform for native TLS 1.3. Do not downgrade GLP to fit a device.
+## Toolchain
 
-No APK or Android client exists yet. With approval, unpack the official Android
-command-line tools under ~/Android/Sdk/cmdline-tools/latest, then run
+The project uses Kotlin 2.0.21, Jetpack Compose, Android Gradle Plugin 8.7.3,
+the Gradle 8.9 wrapper and JDK 17–22. The development machine has JDK 21.
+The compile and target SDK is 35 with build tools 35.0.0. The minimum is
+API 29 (Android 10) to use platform TLS 1.3 and pending MediaStore downloads.
+See [AGP compatibility](https://developer.android.com/build/releases/agp-8-7-0-release-notes),
+[Android 10 TLS](https://developer.android.com/about/versions/10/behavior-changes-all#tls-1.3)
+and [shared storage](https://developer.android.com/training/data-storage/shared/media).
+
+Use a normal Linux account from the repository root. If the required packages
+are already available, set ANDROID_HOME to that SDK. Otherwise, after reviewing
+the SDK terms, unpack Google's [command-line tools](https://developer.android.com/studio)
+so the executable is at build/android-sdk/cmdline-tools/latest/bin/sdkmanager.
+Check the archive against Google's published checksum before using it.
 
 ```bash
-export ANDROID_HOME="$HOME/Android/Sdk"
-export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
-sdkmanager --licenses
-sdkmanager 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0'
+export ANDROID_HOME="$PWD/build/android-sdk"
+export ANDROID_USER_HOME="$PWD/build/android-home"
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+    'platforms;android-35' 'build-tools;35.0.0'
 ./scripts/check-environment.sh
+./scripts/build-android.sh
 ```
 
-Review licenses interactively. Android Studio is optional. Phase 4 must add the
-verified Gradle wrapper and Kotlin/Compose project, tests and signing configuration.
-Keep release credentials outside the repository. Only after a debug build and
-USB authorization, check `adb devices -l`, `adb shell getprop ro.build.version.release`
-and `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`.
-Grant storage only via the system picker and request sensitive permissions in context.
+Review any requested licenses interactively. The script verifies the wrapper
+JAR, runs the shared wire examples as Android JVM unit tests and assembles
+a debug APK. By default the local Gradle cache, SDK settings and generated
+debug key live under build/. The first build needs access to Google Maven,
+Maven Central and Gradle. Once cached, use `./scripts/build-android.sh --offline`.
+Install platform tools through the SDK manager if ADB is missing. This
+workspace reuses the system platform tools under /usr/lib/android-sdk.
+For IDE builds, set `sdk.dir` in the ignored android/local.properties file
+to the absolute SDK path. Keep it consistent with ANDROID_HOME.
+The APK target is `android/app/build/outputs/apk/debug/app-debug.apk`.
+The build does not install anything on a phone.
 
-References include [sdkmanager](https://developer.android.com/tools/sdkmanager),
-[AGP 8.7 compatibility](https://developer.android.com/build/releases/agp-8-7-0-release-notes)
-and [Gradle JVM support](https://docs.gradle.org/current/userguide/compatibility.html).
+For a full debug check, include Android Lint. Run the first command online
+once to cache its dependencies. Subsequent runs can use the offline command.
+
+```bash
+./scripts/build-android.sh :app:lintDebug
+./scripts/build-android.sh --offline --max-workers=1 :app:lintDebug
+apk=android/app/build/outputs/apk/debug/app-debug.apk
+"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+"$ANDROID_HOME/build-tools/35.0.0/zipalign" -c 4 "$apk"
+```
+
+## Test without a phone
+
+```bash
+./scripts/test-interop.sh
+```
+
+This builds the Qt test host and compiles the same Java transport that ships
+inside the Kotlin app. It needs the Linux dependencies, JDK, curl and OpenSSL.
+The first invocation fetches a checksum-pinned JVM implementation of org.json.
+The Android runtime provides its own implementation. The test uses temporary
+keys, private pipes and loopback TCP. It covers the shared GLP examples, a
+wrong certificate, pairing, uploads and downloads, hashes, media ranges,
+conflicts, cancellation, trusted reconnect and default denial in both
+directions. It does not exercise Android Keystore, Compose, document providers,
+camera access, discovery or media decoding.
+
+## Phone validation
+
+With the intended phone unlocked and USB debugging explicitly authorized,
+check the attached model and OS before installing the debug build. The
+commands below assume a single authorized device.
+
+```bash
+adb devices -l
+adb shell getprop ro.product.model
+adb shell getprop ro.build.version.release
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+1. Join the same private network. In desktop **Devices**, select its LAN or
+   tether interface and create an invitation. Loopback is for local tests only.
+   On Android scan the QR code or enter the private invitation. Compare the
+   full phone fingerprint on both screens before approving on Linux.
+2. From Linux share one test folder with the appropriate permissions in
+   **Files → Connected device**. On the phone choose **Browse desktop files**.
+   Open a subfolder, upload a disposable document, save a file and verify the
+   contents in **Downloads → GVA Connect**. Try cancelling a large transfer.
+3. Share a phone folder through the system picker and review the read-only
+   confirmation. Refresh on Linux and try downloading a visible file. Test
+   revocation and verify the desktop cannot create, rename or delete items.
+   The app only uses the selected provider tree for that connection.
+4. Test playback with both read and stream permissions. Seek in both
+   directions. Try a missing permission and stop the share during playback.
+   A provider that cannot seek may still support sequential downloads.
+5. Reconnect via **Listen for peer** on Linux and the saved desktop on Android.
+   Android NSD can supply untrusted address hints when Linux advertises. If it
+   is unavailable, enter the current numeric IP and port. Confirm that no
+   folder is shared until selected again. Forget the test pairing on both ends.
+
+The current client initiates connections to Linux. It runs one transfer at
+a time. It has no background transfer service or automatic reconnect. Keep
+it open while testing. Use a private network and test data. See the
+[hardware plan](manual-tests.md) and [security boundaries](../SECURITY.md).
+
+## Release signing
+
+Debug keys are for development. For release packaging, create a dedicated
+keystore outside the repository, keep a protected backup and inject signing
+credentials through local signing tools or protected CI. The release variant
+has no embedded signing configuration. Before distribution, align the
+unsigned APK, sign it with the SDK's apksigner using the release key, verify
+the signature and certificate fingerprint, and test an upgrade on hardware.
+No release key or signed release is included.

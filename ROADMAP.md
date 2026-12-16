@@ -4,8 +4,9 @@ See [progress](PROGRESS.md) for evidence. Each phase needs a build, automated
 tests, manual checks where possible and an explicit record of remaining gaps.
 
 The Linux implementation now reaches Phase 3 with loopback peer tests.
-Physical network trials remain open. Phase 4 starts with the
-[Android prerequisites](docs/android.md) and shared GLP test vectors.
+Phase 4 is in progress. The Android transport and Linux host interoperate
+on loopback. [Android device tests](docs/android.md) and physical network
+trials remain open.
 
 | Phase | Deliverable | Acceptance check |
 | --- | --- | --- |

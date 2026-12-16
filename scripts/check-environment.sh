@@ -80,11 +80,12 @@ tool android javac 17
 if command -v javac >/dev/null; then
     jdk=$(javac -version 2>&1 | cut -d' ' -f2 | cut -d. -f1)
     if [[ $jdk =~ ^[0-9]+$ ]] && (( jdk > 22 )); then
-        report incompatible "JDK $jdk" 'planned Gradle 8.9 supports JDK 17–22 for this project'
+        report incompatible "JDK $jdk" 'Gradle 8.9 supports JDK 17–22 for this project'
         android=blocked
     fi
 fi
-sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
+sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$PWD/build/android-sdk}}
+if [[ ! -d $sdk && -d $HOME/Android/Sdk ]]; then sdk=$HOME/Android/Sdk; fi
 if [[ ! -d $sdk && -d /usr/lib/android-sdk ]]; then sdk=/usr/lib/android-sdk; fi
 echo "SDK candidate $sdk"
 for file in platforms/android-35/android.jar build-tools/35.0.0/aapt2; do
@@ -96,9 +97,9 @@ else
     tool optional sdkmanager
 fi
 if [[ -x android/gradlew && -f android/gradle/wrapper/gradle-wrapper.jar ]]; then
-    report installed Gradle wrapper android
+    report installed 'Gradle wrapper' android
 else
-    report missing 'Gradle wrapper' 'planned in Phase 4'
+    report missing 'Gradle wrapper' android
     android=blocked
 fi
 echo "Linux build: $linux"

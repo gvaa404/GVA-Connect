@@ -12,9 +12,10 @@ approval. Ask before sudo, major installations, or destructive operations.
   files/ for approved folders and transfers, media/ for MPV and seekable streams,
   integrations/ for desktop hooks, security/ for identity and
   authorization, network/ for GLP, services/ for lifecycle, remote/ for adapters.
-* android/ is reserved for Kotlin, Compose, coroutines, Android Keystore and
-  user-selected Storage Access Framework grants. No web UI, cloud dependency
-  or privileged helpers. Keep the apps independent.
+* android/app uses Kotlin, Compose, coroutines, Android Keystore and
+  user-selected Storage Access Framework grants. Keep the Java GLP transport
+  independent of Android APIs so the same implementation runs against Qt
+  in the JVM test. No web UI, cloud dependency or privileged helpers.
 * shared/ owns wire formats, schemas and cross-platform vectors. Update vectors
   and both clients together when the wire contract changes.
 
@@ -29,6 +30,8 @@ Run ./scripts/check-environment.sh, ./scripts/build-linux.sh Debug and
 ./scripts/run-linux.sh Debug. Check Release builds before packaging. Add Qt Test
 coverage for new behavior including failure cases. Record evidence and limitations
 in PROGRESS.md. Never infer hardware validation from a test peer or offscreen run.
+For Android changes run ./scripts/test-interop.sh and ./scripts/build-android.sh.
+Use docs/android.md for SDK setup, pairing and authorized device tests.
 
 ## Trust boundary
 

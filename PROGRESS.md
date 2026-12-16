@@ -177,9 +177,8 @@ transfers from zero. There is no recursive folder transfer, persistent
 SQLite history, remote grid or remote thumbnail cache yet. A Linux filesystem
 with anonymous temporary file and hard-link support is required to receive.
 
-The next milestone is Android interoperability. The environment check still
-reports missing sdkmanager, Android platform 35, build-tools 35.0.0 and the
-project Gradle wrapper. The [setup notes](docs/android.md) cover prerequisites.
+At the end of Phase 3 the environment lacked sdkmanager, Android platform
+35, build-tools 35.0.0 and the project Gradle wrapper.
 Two physical hosts, long multi-GB transfers, hardware playback, a Moto G34,
 router, hotspot and tethering tests, and production security review remain open.
 
@@ -192,3 +191,73 @@ types and POSIX time declaration it uses. The isolated header check passed
 with the generated Debug command and `-Werror`. Both builds passed all eight
 suites afterwards. See [editor setup](docs/troubleshooting.md) for the local
 VS Code settings. The live Problems panel was unavailable for inspection.
+
+## Phase 4 — Android companion
+
+The Kotlin/Compose app lives in android/app. Its Java transport is also
+compiled by scripts/test-interop.sh so it can run on the JDK against a
+separate Qt process built from tests/interop/host.cpp. The Qt host is a
+loopback test target and is excluded from the normal build and package.
+
+* The phone initiates a TLS 1.3 connection using an Android Keystore key.
+  The app supports a private QR or manual invitation, a fingerprint check
+  on Linux, saved desktop pins and addresses, explicit reconnect, forgetting
+  a desktop and untrusted NSD address hints.
+* The file browser supports paged listings, uploads from the document picker,
+  verified downloads to Downloads/GVA Connect, transfer progress and
+  cancellation. A pending MediaStore row protects partial downloads from
+  normal browsing. Media3 reads GLP ranges through a custom data source.
+* A phone owner can select and confirm a read-only document tree for one
+  connection. The client denies desktop writes and file management. Random
+  access for streaming is optional. The phone may still upload individual
+  files to a Linux folder with write permission.
+
+### Toolchain and checks
+
+The project-local SDK uses Android platform 35 revision 2, build tools 35.0.0
+and command-line tools 24.0.0. The two SDK archives and the command-line tools
+were checked against Google's package metadata. The SDK links to the system
+platform tools, which provide ADB 34.0.4. The Gradle 8.9 distribution and
+wrapper JAR passed their SHA-256 checks. The build uses JDK 21, Android Gradle
+Plugin 8.7.3 and Kotlin 2.0.21. The SDK, build caches, debug keys and IDE paths
+are ignored by Git. See [Android setup](docs/android.md).
+
+The first Android test compilation exposed a call to JSONObject.similar()
+that only existed in the JVM test library. The vector reader now compares
+objects and arrays recursively with Android-compatible methods. All four
+debug unit tests passed without skips. They cover shared control and file
+vectors, paths, malformed invitations, truncated blocks and invalid offsets.
+
+The offline Gradle build produced the debug APK at
+`android/app/build/outputs/apk/debug/app-debug.apk`. The SDK tools
+confirmed package `org.gvaconnect.companion` version 0.1.0-dev, minimum
+API 29, target API 35, the launcher activity and ARM64 support. The v2
+debug signature, ZIP alignment and archive integrity checks passed.
+The Java transport also compiled against the Android 35 API with warnings
+treated as errors.
+
+The heartbeat uses a fixed delay to avoid a burst of missed heartbeats
+when Android resumes the app. The manifest disables backup and references
+explicit exclusions for Android 10–11 and Android 12+ so pairing preferences
+are excluded from cloud backups and device transfers. Both rule sets were
+checked inside the APK.
+
+Android Lint reported zero errors and eight warnings. Seven suggest newer
+versions of the Android Gradle plugin and AndroidX dependencies. This build
+keeps the tested versions pinned. One flags the custom X509TrustManager
+used for per-device certificate pinning. The wrong-pin test passed. This
+code still needs a security review before release.
+
+All eight Linux Debug suites passed without skips. The separate JVM-to-Qt
+test passed certificate rejection, pairing, listing, two-way transfer,
+SHA-256, ranged reads, name conflicts, cancellation, trusted reconnect and
+default denial of file requests after reconnect.
+
+### Still to validate
+
+ADB reported zero connected devices. The Moto G34 OS version, Keystore
+behavior, QR scanning, NSD discovery, Compose layouts, document providers,
+Media3 playback and router, hotspot and tethering operation need physical
+tests. The current phone UI runs one transfer at a time. Background transfers,
+resumption after connection loss, persistent history and release signing
+remain open.

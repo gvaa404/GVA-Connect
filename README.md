@@ -46,8 +46,7 @@ the desktop PATH. `./scripts/uninstall-linux.sh` checks installed file hashes an
 asks for confirmation. It retains configuration, local data and logs under the
 gva-connect subdirectories of ~/.config, ~/.local/share and ~/.local/state.
 `./scripts/profile-linux.py` samples the Release binary with a temporary home
-directory. See [manual tests](docs/manual-tests.md). `./scripts/build-android.sh`
-reports the missing Phase 4 project until the wrapper and app exist.
+directory. See [manual tests](docs/manual-tests.md).
 
 See [troubleshooting](docs/troubleshooting.md) for setup and network issues.
 
@@ -85,7 +84,34 @@ to find the endpoint. Avahi may advertise on all local links. UDP uses the
 chosen subnet. Use **Find devices** on a private interface to see unverified
 addresses. The configured TCP and UDP ports default to 45820 and 45821.
 Discovery never replaces a fingerprint check. Use matching builds for files.
-No Android client is available in this build.
+For the Android client, the Linux desktop creates the invitation.
+
+## Android development
+
+See [Android setup](docs/android.md) for SDK installation, hardware checks,
+pairing and the limitations of the development build. Run the transport test
+on Linux with the JDK, then build the Kotlin app with Android platform 35
+and build tools 35.0.0.
+
+```bash
+./scripts/test-interop.sh
+./scripts/build-android.sh
+```
+
+The transport test pairs a JVM client with a real Qt host over loopback.
+The Android build targets `android/app/build/outputs/apk/debug/app-debug.apk`.
+For a single authorized test phone, check its model and OS before installing.
+
+```bash
+adb devices -l
+adb shell getprop ro.product.model
+adb shell getprop ro.build.version.release
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Use the laptop's private network interface for pairing. In Android, scan the
+desktop QR code or enter the invitation. Compare the entire phone fingerprint
+with the desktop approval prompt. Shared phone folders are read-only.
 
 ## Share and transfer files
 
