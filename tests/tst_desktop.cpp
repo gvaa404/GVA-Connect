@@ -119,9 +119,16 @@ private slots:
         QVERIFY(window.height() <= 720);
         auto *stack = window.findChild<QStackedWidget *>();
         QVERIFY(stack);
-        for (int i : {0, 1, 2, 3, 7, 8}) {
+        // Opening the mirror page must not query real devices during the offscreen test.
+        const auto previous = qgetenv("PATH");
+        auto restore = qScopeGuard([previous] { qputenv("PATH", previous); });
+        qputenv("PATH", tmp.path().toUtf8());
+        for (auto *button : window.findChildren<QPushButton *>())
+            if (button->accessibleName() == "Remote Control" && button->isCheckable()) button->toggle();
+        QCOMPARE(stack->currentIndex(), 4);
+        for (int i : {0, 1, 2, 3, 4, 7, 8}) {
             window.selectPage(i);
-            QCOMPARE(stack->currentIndex(), i == 8 ? 4 : i == 7 ? 5 : i);
+            QCOMPARE(stack->currentIndex(), i == 8 ? 5 : i == 7 ? 6 : i);
             snapshot(window, QString::number(i));
         }
         window.findChild<QLineEdit *>("deviceName")->setText("Test laptop");

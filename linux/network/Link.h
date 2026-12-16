@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Protocol.h"
+#include "Remote.h"
 #include "security/Identity.h"
 #include <QElapsedTimer>
 #include <QSslSocket>
@@ -24,6 +25,10 @@ public:
     QString peerAddress() const;
     bool online() const;
     void enableFiles();
+    void enableRemote();
+    bool supportsRemote() const { return online() && server && remoteNegotiated; }
+    bool grantRemote(const QStringList &actions);
+    bool remoteActive() const { return supportsRemote() && !allowed.isEmpty(); }
     bool supportsFiles() const { return online() && filesNegotiated; }
     bool sendFile(QString type, quint64 number, QJsonObject payload, QByteArray data = {});
 signals:
@@ -31,6 +36,8 @@ signals:
     void authenticated();
     void fileMessage(QString type, quint64 number, QJsonObject payload, QByteArray data);
     void latency(int ms);
+    void remoteAction(Glp::RemoteAction command);
+    void remoteStopped();
     void ended(QString reason);
 private:
     enum class State { Idle, Listening, Handshake, Greeting, Approval, Accepted, Online, Ended };
@@ -57,6 +64,10 @@ private:
     bool server = false;
     bool filesOffered = false;
     bool filesNegotiated = false;
+    bool remoteEnabled = false, remoteNegotiated = false;
+    QStringList allowed;
+    quint64 grantId = 0, actionId = 0;
+    int remoteFrames = 0;
     int fileFrames = 0;
     bool awaitingPong = false;
 };

@@ -10,6 +10,7 @@ import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
+import java.util.function.Consumer;
 import static org.gvaconnect.glp.Wire.*;
 
 /** One authenticated connection. The reader and heartbeat never wait for file I/O. */
@@ -34,6 +35,10 @@ public final class Session implements Closeable {
     private final Socket socket = new Socket(Proxy.NO_PROXY);
     private final Runnable disconnected;
     private final Handler handler;
+    private final Consumer<Remote> controls;
+    private volatile Remote grant = Remote.NONE;
+    private volatile boolean remote;
+    private long stateId, actionId;
     private DataInputStream input;
     private DataOutputStream output;
     private long nextRequest, incoming;
@@ -46,8 +51,13 @@ public final class Session implements Closeable {
     public String disconnectReason() { return disconnectReason; }
 
     public Session(Handler handler, Runnable disconnected) {
+        this(handler, disconnected, null);
+    }
+
+    public Session(Handler handler, Runnable disconnected, Consumer<Remote> controls) {
         this.handler = handler;
         this.disconnected = disconnected;
+        this.controls = controls;
     }
 
     public static String hex(byte[] bytes) {
@@ -111,6 +121,7 @@ public final class Session implements Closeable {
             output = new DataOutputStream(new BufferedOutputStream(tls.getOutputStream()));
             String challenge = randomId();
             JSONArray offer = new JSONArray().put("heartbeat").put("files-v1");
+            if (controls != null) offer.put("remote-v1");
             JSONObject hello = json("name", name, "capabilities", offer);
             if (!peer.token.isEmpty()) hello.put("token", peer.token);
             send(new Packet(peer.token.isEmpty() ? "AUTH" : "PAIR", challenge, hello, null));
@@ -119,10 +130,12 @@ public final class Session implements Closeable {
             check(accepted.type.equals("ACCEPT") && accepted.id.equals(challenge) && accepted.body.length() == 2);
             String title = text(accepted.body, "name");
             JSONArray agreed = accepted.body.getJSONArray("capabilities");
-            check(validName(title) && agreed.length() >= 1 && agreed.length() <= 2
+            check(validName(title) && agreed.length() >= 1 && agreed.length() <= offer.length()
                     && "heartbeat".equals(agreed.opt(0))
-                    && (agreed.length() == 1 || "files-v1".equals(agreed.opt(1))));
-            files = agreed.length() == 2;
+                    && (agreed.length() == 1 || "files-v1".equals(agreed.opt(1)))
+                    && (agreed.length() < 3 || "remote-v1".equals(agreed.opt(2))));
+            files = agreed.length() >= 2;
+            remote = agreed.length() == 3;
             send(new Packet("ACK", challenge, json(), null));
             tls.setSoTimeout(25000);
             authenticated = true;
@@ -155,6 +168,19 @@ public final class Session implements Closeable {
         write(output, packet);
     }
 
+    public boolean supportsRemote() { return remote && connected(); }
+
+    public synchronized void action(Remote expectedGrant, String op, int x, int y, String text) throws IOException {
+        if (!supportsRemote() || expectedGrant != grant) return;
+        JSONObject payload = grant.payload(op, x, y, text);
+        try {
+            send(new Packet("REMOTE_ACTION", "a" + (++actionId), payload, null));
+        } catch (IOException e) {
+            end("Remote control connection lost.");
+            throw e;
+        }
+    }
+
     private void receive() {
         int frames = 0;
         long window = System.nanoTime();
@@ -169,6 +195,11 @@ public final class Session implements Closeable {
                 if ("PONG".equals(packet.type)) {
                     check(pong < ping && packet.id.equals(Long.toString(ping)) && packet.body.length() == 0);
                     pong = ping;
+                    continue;
+                }
+                if (remote && packet.type.equals("REMOTE_STATE")) {
+                    grant = Remote.parse(packet, ++stateId);
+                    controls.accept(grant);
                     continue;
                 }
                 check(files && packet.type.startsWith("FILE_"));

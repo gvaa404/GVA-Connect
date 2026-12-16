@@ -122,6 +122,7 @@ Link *Devices::createLink() {
         return nullptr;
     }
     link = new Link(identity, settings.name, this);
+    link->enableRemote();
     auto *files = new Files::Channel(link);
     updateControls();
     connect(link, &Link::ended, this, [this](QString reason) {
@@ -153,6 +154,7 @@ Link *Devices::createLink() {
         }
         Log::record(Log::Event::LinkStarted);
         if (files->online()) emit filesReady(files);
+        if (link->supportsRemote()) emit controlsReady(link);
         status->setText("Connected to " + link->peerName() + "   ·   " + link->peerAddress() + "   ·   TLS 1.3");
         emit connectionChanged(link->peerName(), status->text());
         refresh();
@@ -264,7 +266,8 @@ void Devices::permissions() {
         option->setChecked(saved.contains(grant));
         if (!QStringList{"Browse files", "Read files", "Write files", "Delete files", "Stream media"}.contains(grant)) {
             option->setEnabled(false);
-            option->setToolTip("Unavailable in this build");
+            option->setToolTip(grant == "Remote input" || grant == "System power"
+                ? "Use Remote Control to grant access for this session only." : "Unavailable in this build");
         }
         options.append(option);
         box->addWidget(option);
@@ -278,6 +281,7 @@ void Devices::permissions() {
     for (auto *option : options) if (option->isChecked()) chosen << option->text();
     if (link && link->peerId() == id) {
         if (auto *session = link->findChild<Files::Channel *>()) session->unshare();
+        if (link && link->remoteActive()) link->grantRemote({});
     }
     if (!trust.setGrants(id, chosen)) status->setText("Cannot save device permissions.");
 }

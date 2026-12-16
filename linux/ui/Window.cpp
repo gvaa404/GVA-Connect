@@ -3,6 +3,7 @@
 #include "Preferences.h"
 #include "Devices.h"
 #include "RemoteFiles.h"
+#include "RemotePanel.h"
 #include "TransferPage.h"
 #include <QTabWidget>
 #include "filemanager/Browser.h"
@@ -68,7 +69,7 @@ Window::Window() {
         side->addWidget(b);
         b->setCheckable(true);
         nav->addButton(b, i);
-        if (i >= 4 && i < 7) {
+        if (i == 5 || i == 6) {
             b->setEnabled(false);
             b->setToolTip("Unavailable in this development build");
         } else {
@@ -76,7 +77,10 @@ Window::Window() {
             b->setToolTip(titles[i] + "  (" + b->shortcut().toString() + ")");
         }
     }
-    connect(nav, &QButtonGroup::idClicked, this, &Window::selectPage);
+    // Accessibility clients can toggle a navigation button without a mouse click.
+    connect(nav, &QButtonGroup::idToggled, this, [this](int index, bool checked) {
+        if (checked) selectPage(index);
+    });
     auto *main = new QVBoxLayout;
     root->addLayout(main, 1);
     main->setSpacing(0);
@@ -121,6 +125,9 @@ Window::Window() {
     connect(remote, &RemoteFiles::showMedia, this, [this] { selectPage(3); });
     connect(browser, &Browser::mediaSelected, this, &Window::play);
     pages->addWidget(media());
+    auto *controls = new RemotePanel;
+    pages->addWidget(controls);
+    connect(devicePanel, &Devices::controlsReady, &controls->desktop, &Remote::Desktop::attach);
     auto *prefs = new Preferences(settings);
     pages->addWidget(prefs);
     pages->addWidget(transfers);
@@ -141,6 +148,21 @@ Window::Window() {
     });
     statusBar()->setSizeGripEnabled(false);
     statusBar()->addWidget(network = label(""), 1);
+    auto *stopInput = button("Stop control");
+    auto *stopMirror = button("Stop mirror");
+    for (auto *stop : {stopInput, stopMirror}) {
+        statusBar()->addPermanentWidget(stop);
+        stop->hide();
+    }
+    connect(stopInput, &QPushButton::clicked, &controls->desktop, &Remote::Desktop::stop);
+    connect(stopMirror, &QPushButton::clicked, &controls->mirror, &Remote::Mirror::stop);
+    connect(&controls->desktop, &Remote::Desktop::changed, this, [controls, stopInput] {
+        stopInput->setVisible(controls->desktop.active());
+    });
+    connect(&controls->mirror, &Remote::Mirror::running, stopMirror, &QWidget::setVisible);
+    auto *panic = new QShortcut(QKeySequence("Ctrl+Shift+Esc"), this);
+    connect(panic, &QShortcut::activated, &controls->desktop, &Remote::Desktop::stop);
+    connect(panic, &QShortcut::activated, &controls->mirror, &Remote::Mirror::stop);
     shareIndicator = label("", "success");
     statusBar()->addPermanentWidget(shareIndicator);
     connect(remote, &RemoteFiles::sharingChanged, this, [this](QString description) {
@@ -167,9 +189,9 @@ void Window::changeEvent(QEvent *event) {
 
 void Window::selectPage(int index) {
     if (!nav->button(index) || !nav->button(index)->isEnabled()) return;
+    if (!nav->button(index)->isChecked()) return nav->button(index)->setChecked(true);
     title->setText(titles[index]);
-    nav->button(index)->setChecked(true);
-    pages->setCurrentIndex(index == 8 ? 4 : index == 7 ? 5 : index);
+    pages->setCurrentIndex(index == 8 ? 5 : index == 7 ? 6 : index);
     if (index == 0 || index == 1) refresh();
 }
 

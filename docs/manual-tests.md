@@ -6,7 +6,7 @@ redacted. Steps for future phases are acceptance criteria, not available feature
 ## Desktop
 
 1. At 1366×768 launch the Release build. Check keyboard focus, Ctrl+1 through
-   Ctrl+4, Ctrl+8 and Ctrl+9, tray restoration, high DPI, dark/light/system selection
+   Ctrl+5, Ctrl+8 and Ctrl+9, tray restoration, high DPI, dark/light/system selection
    after restart, reset cancellation and duplicate launch handling.
 2. In Files, navigate back, forward and up, type a path, filter a folder, and
    switch grids. Open text above 256 KiB, unreadable paths, a rotated JPEG,
@@ -48,14 +48,16 @@ redacted. Steps for future phases are acceptance criteria, not available feature
   debugging are independent.
 * USB debugging — unlock the phone, authorize only the displayed host key,
   check `adb devices -l`, verify the model and OS, then revoke and check denial.
-* Wireless debugging — use the Android pairing screen and `adb pair` with the
-  displayed pairing endpoint. Enter the temporary code at the interactive prompt.
-  Use `adb connect` with the distinct connection endpoint. Never enable legacy TCP.
+* Wireless debugging — follow the [remote checks](android.md#remote-control-checks)
+  in **Phone screen → Wireless debugging…**. Test an expired pairing code,
+  an invalid endpoint and the separate connection port. Never enable legacy TCP.
 * Mirroring — inspect `scrcpy --version` and `scrcpy --help`. With authorization,
   verify rotation, input, fullscreen, bitrate and disconnect. Confirm loss of
   authorization stops control.
 * Linux input — verify X11, deny input initially, explicitly grant one peer a
   touchpad session, test keys and immediate stop. Cancel power prompts.
+  Reconnect with the same name during approval and verify that the old
+  prompt closes. Verify automatic revocation after ten minutes.
 * Streaming — seek in a multi-GB video over each link, verify bounded memory,
   permission denial, cancellation, reconnection and SHA-256 of transfers.
 * Battery — compare matching 30-minute idle, connected and streaming intervals

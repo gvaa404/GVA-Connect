@@ -16,6 +16,7 @@ public:
     void refresh();
 signals:
     void filesReady(Files::Channel *channel);
+    void controlsReady(Glp::Link *link);
     void connectionChanged(QString name, QString description);
 private:
     Glp::Link *createLink();

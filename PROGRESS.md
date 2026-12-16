@@ -310,3 +310,78 @@ traffic. The same connection remained active 184 seconds after authentication.
 Visual playback quality was outside the scope of the traffic check. Sustained
 desktop-to-phone playback, rotation and locked-screen behavior still need
 separate confirmation on hardware.
+
+## Phase 5 — Remote Control on 2026-12-16
+
+Linux now manages scrcpy in a separate window. The Phone screen tab checks
+ADB device authorization, scrcpy version and supported flags. It offers USB
+and wireless debugging, quality controls, fullscreen and explicit local PNG
+capture. View only is the default. Sending input to the phone requires a
+separate confirmation. ADB trust remains independent of the GLP session.
+
+Android 0.2.0-dev adds a Remote tab after negotiating remote-v1. Linux
+offers touchpad, keyboard, playback, volume, brightness, two approved
+applications, lock and power actions according to available helpers.
+Each selection requires desktop confirmation and expires after ten minutes.
+Opening an app, locking or making a power request revokes input before
+asking for separate approval. Reconnecting starts with no grants.
+
+### Changes and automated checks
+
+* Linux changes are in `linux/remote/`, `linux/network/Remote.*`,
+  `linux/network/Link.*`, `linux/ui/RemotePanel.*`, Devices, Window, CMake
+  and the environment check. Qt DBus is now required. The host reported
+  Qt 6.4.2, scrcpy 2.7, xdotool, playerctl and pactl. Qt PDF remains optional.
+* Android changes cover the build version, RemotePanel, MainActivity,
+  ConnectModel, Remote, Session and WireTest. The protocol and examples are
+  in `shared/protocol/GLP.md` and `shared/test-vectors/control.json`.
+* The Debug build and all nine Qt suites passed. The remote suite covers
+  unauthorized devices, argument compatibility, invalid operations, consent
+  cancellation on disconnect, same-name reconnect, a simulated screen lock
+  signal and mirror start/stop with isolated helper scripts. The Java-to-Qt
+  test passed remote negotiation, denial, motion, revocation, private
+  reconnect, transfers and simultaneous streams. It dispatches no real input.
+* The offline Android build passed six unit tests. Lint reported zero errors
+  and the same eight warnings described in Phase 4. APK signature, alignment
+  and ZIP integrity checks passed.
+
+### Moto G34 and XFCE checks
+
+The initial idle check saw 170 bytes each way over 18 seconds without MPV.
+ADB upgraded the USB-connected Moto G34 5G running Android 15 in place and
+launched MainActivity. Both apps ran and a hotspot session reconnected.
+An accessibility action highlighted Remote Control but left Overview open.
+The sidebar now changes pages on selection. A regression test covers that
+path. After 30 seconds of idle traffic with no playback or active control,
+Linux restarted with the fix. The same action opened the correct page,
+which detected the authorized Moto and scrcpy 2.7 with phone input off.
+
+A GVA-managed mirror was already running at the start of the hardware
+check. The same process and window were present ten seconds apart for
+the correct USB device. The arguments confirmed view only, audio off,
+automatic clipboard sync off and no recording. The check left the existing
+mirror untouched. No screen content was examined or captured and no input
+was sent to the phone. GVA protects its own Android activity, so use the
+phone's Home screen or an ordinary app to view unprotected content.
+
+Image quality, sustained mirroring, physical stop and input behavior,
+wireless ADB, screenshot saving, actual desktop controls, ten-minute expiry
+on hardware and system actions still need hands-on verification. Linux
+screen video to Android is Phase 5b. See [remote checks](docs/android.md#remote-control-checks).
+
+### Rebuild and launch
+
+Run from the repository root. The offline Android command uses the existing
+project-local SDK and Gradle cache. Only run the last two commands for the
+intended, authorized USB phone when GVA is idle.
+
+```bash
+./scripts/check-environment.sh
+./scripts/build-linux.sh Debug
+./scripts/test.sh Debug
+./scripts/test-interop.sh
+./scripts/build-android.sh --offline --max-workers=1 :app:lintDebug
+./scripts/run-linux.sh Debug &
+adb -d install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb -d shell am start -W -n org.gvaconnect.companion/.MainActivity
+```

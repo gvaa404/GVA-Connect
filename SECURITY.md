@@ -21,11 +21,11 @@ see [TLS 1.3](https://www.rfc-editor.org/rfc/rfc8446.html) and
 The application opens no GLP listener at startup. Each invitation or trusted
 listener takes at most one connection. This limits attempts but lets another
 machine on the subnet consume the invitation. Issue a new invitation if that
-happens. GLP supports heartbeats and the optional files-v1 extension.
+happens. GLP supports heartbeats and optional files-v1 and remote-v1 extensions.
 The Linux implementation limits each connection to 16 handshake and heartbeat
-records and 8,192 file records per second. Peers may have one file request
-outstanding in each direction. Clipboard, notifications and remote input
-remain unavailable.
+records, 8,192 file records and 96 remote actions per second. Peers may have
+one file request outstanding in each direction. Clipboard and notification
+sync remain unavailable.
 
 The local certificate and unencrypted private key are in
 `$XDG_DATA_HOME/gva-connect/identity.pem` (default ~/.local/share/gva-connect).
@@ -37,6 +37,31 @@ Keep the pairing code out of synchronized clipboards, screenshots and logs.
 Development identities expire after five years. Automated rotation and
 production security review are pending. Always pair again after identity
 replacement and revoke stale trust on the other device.
+
+## Remote control
+
+* Android debugging authorization is independent of GLP pairing. Select the
+  correct device before starting scrcpy. GVA defaults to view only, disables
+  automatic clipboard sync when supported, and requires a fresh confirmation
+  for input. ADB itself has broad privileges. **Stop mirror** ends scrcpy.
+  To revoke debugging access, use Android Developer options. For wireless
+  debugging use a trusted private network. GVA passes pairing codes through
+  standard input and never enables legacy TCP debugging.
+* Only explicit local selection saves a screenshot. Choose a new PNG path.
+  Protected Android windows can appear blank. GVA does not record a mirror.
+* A desktop remote grant belongs to one authenticated GLP session. Each grant
+  replaces the previous selection. Stop, disconnect, expiry after ten minutes,
+  changes to the peer's permissions and supported screensaver lock signals
+  revoke control. Lock signal support varies across desktops. Stop control
+  before leaving the computer. ADB and GLP have separate stop buttons.
+* Only allow a device you trust with the whole desktop. X11 pointer and
+  keyboard input can affect other applications, including terminals. Check
+  the focused window and avoid sensitive text. The protocol accepts specific
+  operations and bounded single-line text. It has no shell or command field.
+* Opening Thunar or Calculator, locking, suspending, restarting or powering off
+  stops remote control first. The desktop user must then confirm locally within
+  30 seconds. An unanswered prompt defaults to denial. Linux policy still
+  applies to the requested action.
 
 ## Shared folders
 

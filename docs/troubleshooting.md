@@ -42,6 +42,17 @@
   the player. A dropped connection requires reconnecting and sharing again.
   Report the error text, playback direction, whether the phone was locked
   and whether the desktop still showed Connected. Keep pairing data private.
+* **Start mirror** disabled — check `adb devices -l` and `scrcpy --version`.
+  Unlock the phone, approve the debugging prompt for your laptop and choose
+  **Refresh**. The selected phone must show as `device`. Use a USB data cable.
+  Hotspot pairing alone does not authorize ADB.
+* Black mirror — GVA protects its Android window. Go to the Home screen on
+  the phone and try an ordinary app. If the mirror closes, reconnect USB,
+  refresh and try a smaller resolution. See [remote checks](android.md#remote-control-checks).
+* Missing Android **Remote** tab — update both apps, then reconnect to the
+  Linux host over GLP. On Linux, choose **Control this computer** and approve
+  the required controls. Check X11 and xdotool for touchpad or typing. Media
+  commands require playerctl and a running MPRIS player.
 * Avahi status unknown — the environment may block access to the system bus.
   Check `systemctl is-active avahi-daemon` in the desktop session.
 * If an invitation closes without a prompt, create a fresh one. The listener

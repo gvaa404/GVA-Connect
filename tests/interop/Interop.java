@@ -3,6 +3,7 @@ import java.security.*;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
 import javax.net.ssl.*;
 import org.gvaconnect.glp.*;
 import static org.gvaconnect.glp.Wire.check;
@@ -61,7 +62,8 @@ public class Interop {
         for (boolean wrongPin : new boolean[]{true, false}) {
             Process host = new ProcessBuilder(args[0]).start();
             ReverseStream reverse = new ReverseStream();
-            Session session = new Session(reverse, () -> {});
+            var grants = new LinkedBlockingQueue<Remote>();
+            Session session = new Session(reverse, () -> {}, grants::add);
             try {
                 try (PrintWriter input = new PrintWriter(host.getOutputStream())) { input.println(id); }
                 BufferedReader messages = new BufferedReader(new InputStreamReader(host.getInputStream()));
@@ -77,6 +79,18 @@ public class Interop {
                 } else {
                     String name = session.connect(peer, factory.getKeyManagers(), "JVM client");
                     check(name.equals("Qt interop host") && session.supportsFiles());
+                    check(session.supportsRemote());
+                    Remote allowed = grants.poll(5, TimeUnit.SECONDS);
+                    check(allowed != null && allowed.actions.equals(Set.of("move", "left")));
+                    try {
+                        session.action(allowed, "shutdown", 0, 0, "");
+                        throw new AssertionError("Unauthorized action accepted");
+                    } catch (IOException expected) { }
+                    session.action(allowed, "move", -11, 9, "");
+                    Remote revoked = grants.poll(5, TimeUnit.SECONDS);
+                    check(revoked != null && revoked.actions.isEmpty());
+                    session.action(allowed, "left", 0, 0, "");
+                    System.out.println("PASS remote negotiation, denied action, bounded motion and revocation");
                     RemoteFiles files = new RemoteFiles(session);
                     RemoteFiles.Page first = files.list("", "", false);
                     check(first.canRead && first.canWrite && first.canStream);
@@ -135,7 +149,7 @@ public class Interop {
                     session.close();
                     String port = messages.readLine();
                     check(port != null);
-                    try (Session trusted = new Session(null, () -> {})) {
+                    try (Session trusted = new Session(null, () -> {}, grants::add)) {
                         trusted.connect(Endpoint.trusted(peer.address.getHostAddress(), port, peer.pin),
                                 factory.getKeyManagers(), "JVM client");
                         for (int i = 0; i < 3; i++) {
@@ -144,6 +158,7 @@ public class Interop {
                                 throw new AssertionError("Reconnection restored a file grant");
                             } catch (Session.Rejected e) { check("NOT_SHARED".equals(e.code)); }
                         }
+                        check(trusted.supportsRemote() && grants.isEmpty());
                         System.out.println("PASS trusted reconnect, private by default on both sides");
                     }
                 }

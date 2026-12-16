@@ -111,6 +111,51 @@ the session. The phone runs one transfer at a time. There is no automatic
 reconnect or resumption after connection loss. Use a private network and test data. See the
 [hardware plan](manual-tests.md) and [security boundaries](../SECURITY.md).
 
+## Remote control checks
+
+Update both apps together. An older host may reject the new capability
+list. Use the same Android signing key for an in-place upgrade. Reconnect
+using the saved desktop if its fingerprint is unchanged. Re-select any
+folders you want to share.
+
+### See the phone on the laptop
+
+1. Use a data cable and accept USB debugging only for your computer.
+   In **Remote Control → Phone screen**, select the phone and choose
+   **Start mirror**. Verify that input is off by default. A black area in
+   a protected app is expected. GVA protects its own activity to keep
+   pairing data private. Press Home on the phone to try a normal screen.
+2. Use Left Alt+F in scrcpy for fullscreen. Close the window or choose
+   **Stop mirror**. If video stalls, try a smaller longest edge, lower
+   frame rate or lower bitrate before starting again.
+3. To use the mouse and keyboard, explicitly enable and confirm phone
+   input when starting a new mirror. Try Left Alt+H for Home, Left Alt+B
+   for Back, Left Alt+S for Recents and Left Alt+R for rotation where
+   supported. GVA hides unsupported controls or leaves them disabled.
+   **Save screenshot…** requires a new filename and saves a PNG locally.
+4. For wireless ADB, enable **Wireless debugging** on the phone on a
+   trusted Wi-Fi network. In GVA choose **Wireless debugging… → Pair new
+   device**. Enter the private IPv4 address, pairing port and six-digit
+   code from **Pair device with pairing code**. Then use **Connect paired
+   device** with the separate connection port on the main Wireless
+   debugging screen. Choose **Disconnect wireless ADB** with that address
+   and port when finished. To revoke trust, forget the computer on Android.
+
+### Use the phone to control Linux
+
+1. Connect over the hotspot as above. On Linux, select the Wi-Fi interface
+   and trusted phone under **Devices**, then **Listen for peer**. Choose
+   **Reconnect** on the phone. USB debugging is unnecessary for this direction.
+2. On Linux, open **Remote Control → Control this computer**, choose just
+   the controls needed and confirm **Allow for this session**. In the
+   phone's **Remote** tab, slide one finger, tap for left click, hold for
+   right click or scroll with two fingers. Try typing in a disposable
+   text editor. Keyboard layout and available characters depend on X11.
+3. **Stop control** from either side, then reconnect and verify the grant
+   is gone. Opening an approved app, locking or making a power request ends
+   the grant first. Decline the separate Linux prompt during testing.
+   Linux screen video on Android is planned for Phase 5b.
+
 ## Release signing
 
 Debug keys are for development. For release packaging, create a dedicated

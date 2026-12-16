@@ -42,11 +42,11 @@ tool linux g++ 9
 tool linux cmake 3.21
 tool linux ninja 1.10
 tool linux pkg-config
-for qt in Core Gui Widgets Network Test Concurrent; do library linux "Qt6$qt" 6.4; done
+for qt in Core Gui Widgets Network Test Concurrent DBus; do library linux "Qt6$qt" 6.4; done
 library linux openssl 3.0
 library linux libqrencode 4
 echo 'Optional desktop integrations and tooling'
-for name in mpv scrcpy avahi-browse git dpkg-deb; do tool optional "$name"; done
+for name in mpv scrcpy avahi-browse git dpkg-deb xdotool playerctl pactl; do tool optional "$name"; done
 tool optional ffmpeg '' -version
 if command -v pdftoppm >/dev/null; then
     report installed pdftoppm "$(pdftoppm -v 2>&1 | head -1)"
@@ -71,7 +71,7 @@ if command -v qtpaths6 >/dev/null; then
 fi
 tool optional adb '' version
 tool optional fastboot
-for name in avahi-client sqlite3 nlohmann_json Qt6Multimedia Qt6DBus Qt6Sql Qt6Pdf; do library optional "$name" 0; done
+for name in avahi-client sqlite3 nlohmann_json Qt6Multimedia Qt6Sql Qt6Pdf; do library optional "$name" 0; done
 avahi=$(systemctl is-active avahi-daemon 2>/dev/null || true)
 report service avahi-daemon "${avahi:-unknown (system bus unavailable)}"
 echo 'Android build'

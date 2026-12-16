@@ -9,23 +9,24 @@ set(CMAKE_AUTORCC ON)
 add_compile_options(-Wall -Wextra -Wpedantic)
 include(CTest)
 include(GNUInstallDirs)
-find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Network Concurrent)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Network Concurrent DBus)
 find_package(OpenSSL 3 REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(QR REQUIRED IMPORTED_TARGET libqrencode>=4)
 
 add_library(glp STATIC
-    network/Interfaces.cpp network/Protocol.cpp network/Link.cpp
+    network/Interfaces.cpp network/Protocol.cpp network/Link.cpp network/Remote.cpp
     network/Discovery.cpp security/Identity.cpp files/Storage.cpp files/Channel.cpp files/Transfers.cpp)
 target_include_directories(glp PUBLIC .)
 target_link_libraries(glp PUBLIC Qt6::Network Qt6::Concurrent OpenSSL::Crypto)
 
 add_library(desktop STATIC
     core/Settings.cpp services/Log.cpp media/Player.cpp media/Stream.cpp
+    remote/Mirror.cpp remote/Desktop.cpp ui/RemotePanel.cpp
     filemanager/Preview.cpp filemanager/Browser.cpp
     ui/RemoteFiles.cpp ui/TransferPage.cpp ui/Style.cpp ui/Preferences.cpp ui/Devices.cpp ui/Code.cpp ui/Window.cpp)
 target_include_directories(desktop PUBLIC .)
-target_link_libraries(desktop PUBLIC glp Qt6::Widgets Qt6::Concurrent PkgConfig::QR)
+target_link_libraries(desktop PUBLIC glp Qt6::Widgets Qt6::Concurrent Qt6::DBus PkgConfig::QR)
 
 add_executable(gva-connect src/main.cpp resources/resources.qrc)
 target_link_libraries(gva-connect PRIVATE desktop)
@@ -52,6 +53,7 @@ if(BUILD_TESTING)
     gva_test(tst_storage glp)
     gva_test(tst_files glp)
     gva_test(tst_stream desktop)
+    gva_test(tst_remote desktop)
     gva_test(tst_file_ui desktop)
     target_sources(tst_file_ui PRIVATE resources/resources.qrc)
     add_dependencies(tst_files gva-test-peer)
@@ -68,7 +70,7 @@ set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Native desktop for local device connectio
 set(CPACK_DEBIAN_PACKAGE_MAINTAINER "GVA CONNECT project")
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 set(CPACK_DEBIAN_PACKAGE_DEPENDS "libqt6svg6")
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "mpv, ffmpeg, poppler-utils, avahi-utils")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "mpv, ffmpeg, poppler-utils, avahi-utils, adb, scrcpy, xdotool, playerctl, pulseaudio-utils")
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
 include(CPack)

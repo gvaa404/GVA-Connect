@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Remote Control and Android 0.2.0-dev
+
+* Added an ADB device picker, wireless debugging setup, view-only mirroring,
+  optional phone input, quality settings and explicit PNG capture.
+* Added the Android Remote tab and the GLP remote-v1 extension. Linux grants
+  selected controls for up to ten minutes. Opening approved applications,
+  locking and power actions each need a separate desktop confirmation.
+* Update both apps together. Existing desktop pairings can reconnect, with
+  remote control off by default.
+
 ### Streaming fixes and Android 0.1.1-dev
 
 * Keep the TLS session alive when a Media3 loader is interrupted. Preserve

@@ -79,12 +79,13 @@ private fun CompanionApp(model: ConnectModel) {
     Scaffold(
         bottomBar = {
             if (state.fileAccess && state.playback == null) NavigationBar {
-                listOf("Home", "Files", "Transfers").forEachIndexed { index, title ->
+                val labels = listOf("Home", "Files", "Transfers") + if (state.remoteSupported) listOf("Remote") else emptyList()
+                labels.forEachIndexed { index, title ->
                     NavigationBarItem(tab == index, {
                         tab = index
                         if (index == 1 && state.page == null && !state.busy) model.browse()
                     },
-                        icon = { Text(listOf("⌂", "▤", "⇅")[index], style = MaterialTheme.typography.titleLarge) },
+                        icon = { Text(listOf("⌂", "▤", "⇅", "⌖")[index], style = MaterialTheme.typography.titleLarge) },
                         label = { Text(title) })
                 }
             }
@@ -113,6 +114,7 @@ private fun CompanionApp(model: ConnectModel) {
                 state.peer == null -> Pairing(state, model)
                 tab == 1 -> Browser(state, model) { tab = 2 }
                 tab == 2 -> Transfers(state, model)
+                tab == 3 && state.remoteSupported -> RemotePanel(state, model)
                 else -> Home(state, model) { tab = 1; model.browse() }
             }
         }

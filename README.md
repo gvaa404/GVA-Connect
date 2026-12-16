@@ -9,7 +9,7 @@ and [Android prerequisites](docs/android.md).
 
 Use a normal user account. No automatic dependency installation. The environment
 check lists missing tools and returns a failure for missing Linux prerequisites.
-Use GCC, CMake ≥3.21, Ninja, pkg-config, Qt 6.4+ Widgets, Network, Concurrent
+Use GCC, CMake ≥3.21, Ninja, pkg-config, Qt 6.4+ Widgets, Network, Concurrent, DBus
 and Test, OpenSSL 3 and libqrencode 4 development packages. Install the Qt
 OpenSSL, image and SVG runtime plugins. MPV provides local and streamed playback.
 The playback tests use FFmpeg and MPV. Remote file access requires Linux
@@ -30,13 +30,34 @@ Set `CMAKE_BUILD_PARALLEL_LEVEL=1` on machines with little free memory.
 ## Desktop use
 
 Use Ctrl+1 for Overview, Ctrl+2 for Devices, Ctrl+3 for Files, Ctrl+4 for Media,
-Ctrl+8 for Transfers and Ctrl+9 for Settings. Unavailable modules are disabled.
+Ctrl+5 for Remote Control, Ctrl+8 for Transfers and Ctrl+9 for Settings.
+Unavailable modules are disabled.
 In **Files → This computer**, use Ctrl+L to enter a path, Ctrl+F to filter, Alt+Left/Right
 for history, Alt+Up for the parent and Ctrl+G for grid mode. Double-click to
 preview. Text previews stop at 256 KiB. Images support dragging, +/− zoom,
 0 to fit, R to rotate, F for fullscreen and Escape to leave. GIF and PDF show
 the first frame or page. WebP uses FFmpeg and PDF uses pdftoppm. MPV opens
 a separate player window and uses its normal keyboard controls.
+
+## Remote control
+
+* **See the phone on Linux** — Connect USB, unlock the phone and approve
+  debugging for your computer. Open **Remote Control → Phone screen**,
+  check the selected phone and choose **Start mirror**. This uses ADB and
+  scrcpy independently of the GVA connection. The default is view only.
+  GVA protects its own phone screen, so use Home on the phone to see a
+  regular app. Choose **Stop mirror** to end the session.
+* **Use the phone as a laptop remote** — Update both clients and connect
+  them over the private network. On Linux open **Remote Control → Control
+  this computer**, select controls and confirm **Allow for this session**.
+  Open **Remote** on Android. Grants last up to ten minutes. Choose
+  **Stop control** on either device to revoke them. With GVA focused on
+  Linux, Ctrl+Shift+Esc stops both remote control and the mirror.
+
+Desktop input requires X11 and xdotool. Media playback uses playerctl with
+an MPRIS player, volume uses pactl and power requests use systemd-logind.
+See [Android setup and remote tests](docs/android.md#remote-control-checks)
+for wireless pairing, shortcuts and limitations.
 
 ## Optional installation
 

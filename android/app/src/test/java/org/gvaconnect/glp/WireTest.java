@@ -13,6 +13,22 @@ import java.util.Arrays;
 import static org.junit.Assert.*;
 
 public class WireTest {
+    @Test public void controlsRequireCurrentGrantAndBoundedInput() throws Exception {
+        var actions = new org.json.JSONArray().put("move").put("text");
+        var state = new Wire.Packet("REMOTE_STATE", "g1", Wire.json("actions", actions), null);
+        Remote grant = Remote.parse(state, 1);
+        assertEquals("g1", grant.payload("move", -512, 0, "").getString("grant"));
+        assertThrows(IOException.class, () -> Remote.parse(state, 2));
+        assertThrows(IOException.class, () -> Remote.NONE.payload("move", 1, 1, ""));
+        assertThrows(IOException.class, () -> grant.payload("shutdown", 0, 0, ""));
+        assertThrows(IOException.class, () -> grant.payload("move", 513, 0, ""));
+        assertThrows(IOException.class, () -> grant.payload("text", 0, 0, "a\nb"));
+        assertFalse(Remote.validText("é".repeat(129)));
+        assertTrue(Remote.validText("Hello 世界"));
+        actions.put("move");
+        assertThrows(IOException.class, () -> Remote.parse(state, 1));
+    }
+
     @Test public void crossPlatformVectors() throws Exception {
         Vectors.verify();
     }

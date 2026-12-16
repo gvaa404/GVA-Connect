@@ -38,9 +38,10 @@ implemented subset. Further operations require explicit negotiation.
 ## Extensions
 
 The files-v1 extension below covers directory listings, transfers, file
-management and seekable media. Device information, media control, input,
-screen sharing, clipboard, notification and permission management messages
-remain reserved. No remote shell or arbitrary command messages are allowed.
+management and seekable media. The remote-v1 extension covers approved desktop
+input, media and system requests. Device information, screen sharing, clipboard,
+notification and permission management messages remain reserved. No remote shell
+or arbitrary command messages are allowed.
 
 ## Linux heartbeat profile
 
@@ -56,7 +57,8 @@ Use the [envelope schema](../schemas/control.schema.json) and
 [wire examples](../test-vectors/control.json). Hex examples include the
 length prefix. Missing decoded fields mean rejection. Object key order has
 no significance. The baseline capability array is `["heartbeat"]`. A file-capable client offers
-`["heartbeat","files-v1"]` in PAIR or AUTH. ACCEPT returns the intersection in
+`["heartbeat","files-v1"]` in PAIR or AUTH. The updated Android client offers
+`["heartbeat","files-v1","remote-v1"]`. ACCEPT returns the intersection in
 the same order. A host accepting a heartbeat-only client does not enable the
 file extension. A client rejects an unoffered extension. Use matching versions
 on both devices since pre-extension hosts may reject an extended offer.
@@ -78,6 +80,34 @@ unauthorized type or extra payload fields by closing the socket. Host approval
 has a 60-second deadline. The TLS handshake has a 10-second deadline. The
 client measures the first heartbeat immediately and repeats every 10 seconds.
 A missing heartbeat or response for 25 seconds ends the session. File operations require an authenticated session with files-v1 negotiated.
+
+## Desktop controls (remote-v1)
+
+The Linux host and Android client must finish authentication and negotiate
+remote-v1. All actions start disabled, including after trusted reconnect.
+The two counters below are independent of heartbeat and file IDs. Each
+starts at 1 and advances by one per message with no leading zeros.
+
+| Sender | Type | ID | Payload |
+| --- | --- | --- | --- |
+| Host | REMOTE_STATE | g1, g2, … | `actions` array of unique permitted operation names. An empty array revokes control. |
+| Client | REMOTE_ACTION | a1, a2, … | `grant` equal to the current state ID and `op` with the arguments below |
+
+* `move` takes integer `x` and `y` deltas from −512 to 512 inclusive.
+* `text` takes `text` containing 1–256 UTF-8 bytes on one printable line.
+* No arguments accompany `left`, `right`, `double`, `scroll_up`, `scroll_down`,
+  `backspace`, `space`, `arrow_left`, `arrow_right`, `previous`, `play_pause`,
+  `next`, `quieter`, `louder`, `mute`, `dimmer`, `brighter`, `files`,
+  `calculator`, `lock`, `suspend`, `restart` or `shutdown`. The last six
+  require a second local confirmation after the host revokes the grant.
+* The client may request `stop` without arguments on any active grant.
+  Stop and expiry cause the host to issue a new, empty state.
+
+The host ignores well-formed actions outside the current selection or sent
+with a stale grant. Invalid action frames, out-of-order IDs and more than
+96 actions in a one-second window end the connection. Delivery has no
+per-action acknowledgement. Android screen mirroring uses a separate ADB
+connection and carries no screen frames over GLP.
 
 ## Discovery
 

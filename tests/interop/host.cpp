@@ -17,6 +17,14 @@ int main(int argc, char **argv) {
     for (const bool trusted : {false, true}) {
         Glp::Link link(identity, "Qt interop host");
         Files::Channel files(&link);
+        link.enableRemote();
+        int delivered = 0;
+        QObject::connect(&link, &Glp::Link::remoteAction, &link, [&](const Glp::RemoteAction &event) {
+            // Test validation and dispatch only. Never start a desktop adapter here.
+            if (event.op != "move" || event.x != -11 || event.y != 9) delivered = -100;
+            ++delivered;
+            link.grantRemote({});
+        });
         QEventLoop wait;
         QTimer deadline;
         deadline.setSingleShot(true);
@@ -52,6 +60,8 @@ int main(int argc, char **argv) {
             link.confirm(!trusted && pin == id);
         });
         QObject::connect(&link, &Glp::Link::authenticated, &wait, [&] {
+            if (link.remoteActive() || !link.supportsRemote()) return link.stop();
+            if (!trusted && !link.grantRemote({"move", "left"})) return link.stop();
             accepted = trusted || files.share(folder.path(), {"Browse files", "Read files", "Write files", "Stream media"});
             files.request("FILE_LIST", {{"root", ""}, {"path", ""}, {"next", false}},
                           [&](Files::Result result) { privateByDefault = result.error == "NOT_SHARED"; });
@@ -67,6 +77,7 @@ int main(int argc, char **argv) {
         if (!accepted) return 5;
         if (!privateByDefault) return 8;
         if (!trusted && !completedStream) return 9;
+        if (delivered != (trusted ? 0 : 1)) return 10;
     }
     return 0;
 }

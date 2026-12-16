@@ -7,16 +7,18 @@
 
 namespace Glp {
 namespace {
-QJsonObject greeting(const QString &name, bool files) {
+QJsonObject greeting(const QString &name, bool files, bool remote = false) {
     QJsonArray caps{"heartbeat"};
     if (files) caps.append("files-v1");
+    if (remote) caps.append("remote-v1");
     return {{"name", name}, {"capabilities", caps}};
 }
 
 bool validGreeting(const QJsonObject &payload) {
     return payload.size() == 2 && validName(payload["name"].toString()) &&
            (payload["capabilities"].toArray() == QJsonArray{"heartbeat"} ||
-            payload["capabilities"].toArray() == QJsonArray{"heartbeat", "files-v1"});
+            payload["capabilities"].toArray() == QJsonArray{"heartbeat", "files-v1"} ||
+            payload["capabilities"].toArray() == QJsonArray{"heartbeat", "files-v1", "remote-v1"});
 }
 }
 
@@ -145,6 +147,22 @@ void Link::enableFiles() {
     if (state == State::Idle) filesOffered = true;
 }
 
+void Link::enableRemote() {
+    if (state == State::Idle) remoteEnabled = true;
+}
+
+bool Link::grantRemote(const QStringList &actions) {
+    if (!supportsRemote() || !RemoteAction::validGrant(actions)) return false;
+    allowed = actions;
+    if (!send("REMOTE_STATE", "g" + QString::number(++grantId),
+              {{"actions", QJsonArray::fromStringList(actions)}})) {
+        fail("Could not update remote control. Session closed.");
+        return false;
+    }
+    if (allowed.isEmpty()) emit remoteStopped();
+    return true;
+}
+
 bool Link::sendFile(QString type, quint64 number, QJsonObject payload, QByteArray data) {
     if (!supportsFiles() || !number || !type.startsWith("FILE_")) return false;
     if (type == "FILE_PUT" || type == "FILE_BLOCK") {
@@ -182,11 +200,21 @@ bool Link::receive(const Record &record) {
     const auto &message = record.message;
     if (!rateWindow.isValid() || rateWindow.elapsed() >= 1000) {
         rateWindow.start();
-        framesInWindow = fileFrames = 0;
+        framesInWindow = fileFrames = remoteFrames = 0;
     }
     const auto type = message["type"].toString();
     const auto id = message["request_id"].toString();
     auto payload = message["payload"].toObject();
+    if (supportsRemote() && type == "REMOTE_ACTION") {
+        RemoteAction command;
+        if (++remoteFrames > 96 || id != "a" + QString::number(++actionId) ||
+            !RemoteAction::parse(payload, command)) return false;
+        // A frame can already be in flight when the desktop revokes access.
+        if (!remoteActive() || payload["grant"] != "g" + QString::number(grantId)) return true;
+        if (command.op == "stop") return grantRemote({});
+        if (allowed.contains(command.op)) emit remoteAction(command);
+        return true;
+    }
     if (supportsFiles() && type.startsWith("FILE_")) {
         const auto number = id.mid(1).toULongLong();
         if (!number || id != "f" + QString::number(number) || ++fileFrames > 8192) return false;
@@ -196,6 +224,9 @@ bool Link::receive(const Record &record) {
     if (++framesInWindow > 16) return false;
     if (state == State::Greeting) {
         const bool requested = payload["capabilities"].toArray().contains("files-v1");
+        const bool controls = payload["capabilities"].toArray().contains("remote-v1");
+        if (controls && !server) return false;
+        remoteNegotiated = controls && remoteEnabled && filesOffered;
         if (!server && requested && !filesOffered) return false;
         filesNegotiated = filesOffered && requested;
         if (server) {
@@ -246,7 +277,7 @@ void Link::confirm(bool accept) {
     if (!accept) return fail("Pairing rejected.");
     state = State::Accepted;
     deadline.start(10000);
-    if (!send("ACCEPT", requestId, greeting(name, filesNegotiated))) fail("Failed to confirm the session.");
+    if (!send("ACCEPT", requestId, greeting(name, filesNegotiated, remoteNegotiated))) fail("Failed to confirm the session.");
 }
 
 void Link::ready() {
@@ -273,6 +304,7 @@ void Link::fileTimeout() { fail("File request timed out. Check the shared folder
 void Link::fail(QString message) {
     if (state == State::Ended) return;
     state = State::Ended;
+    allowed.clear();
     deadline.stop();
     heartbeat.stop();
     close();

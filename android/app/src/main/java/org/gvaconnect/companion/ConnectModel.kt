@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.gvaconnect.glp.Endpoint
 import org.gvaconnect.glp.RemoteFiles
+import org.gvaconnect.glp.Remote
+import kotlinx.coroutines.channels.Channel
 import org.gvaconnect.glp.Session
 import java.io.InterruptedIOException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -26,6 +28,8 @@ data class Screen(
     val status: String = "Preparing the phone identity…",
     val connecting: Boolean = false,
     val fileAccess: Boolean = false,
+    val remoteSupported: Boolean = false,
+    val remote: Remote = Remote.NONE,
     val foregroundOnly: Boolean = false,
     val scanning: Boolean = false,
     val nearby: List<Nearby> = emptyList(),
@@ -51,6 +55,8 @@ class ConnectModel(app: Application) : AndroidViewModel(app) {
     val screen = state.asStateFlow()
     private var scan: Discovery? = null
     private var deadline: Job? = null
+    private data class Command(val grant: Remote, val op: String, val x: Int, val y: Int, val text: String)
+    private var commands: Channel<Command>? = null
 
     init {
         viewModelScope.launch {
@@ -108,11 +114,16 @@ class ConnectModel(app: Application) : AndroidViewModel(app) {
         val share = FolderShare(resolver)
         grant = share
         lateinit var connection: Session
-        connection = Session(share) {
+        connection = Session(share, {
             viewModelScope.launch {
                 if (link === connection && !state.value.connecting) disconnect(connection.disconnectReason())
             }
-        }
+        }, { grant ->
+            viewModelScope.launch {
+                if (link === connection) state.update { it.copy(remote = grant,
+                    status = if (grant.actions.isEmpty()) "Remote control stopped" else "Remote control enabled on Linux") }
+            }
+        })
         link = connection
         state.update { it.copy(connecting = true, nearby = emptyList()) }
         viewModelScope.launch {
@@ -126,8 +137,10 @@ class ConnectModel(app: Application) : AndroidViewModel(app) {
                 if (!connection.connected()) return@launch disconnect("Desktop disconnected")
                 prefs.edit().putString(desktop.pin, "${desktop.title}\n${desktop.address}\n${desktop.port}").apply()
                 state.update { it.copy(peer = desktop, connecting = false, trusted = remembered(),
+                    remoteSupported = connection.supportsRemote(),
                     fileAccess = connection.supportsFiles(), status = if (connection.supportsFiles())
                         "Connected over TLS 1.3. Phone folders are private." else "Connected for heartbeats only.") }
+                if (connection.supportsRemote()) startCommands(connection)
                 ConnectionService.start(getApplication(), this@ConnectModel)
             } catch (e: Exception) {
                 if (link === connection) disconnect(if (e is SSLException)
@@ -135,6 +148,29 @@ class ConnectModel(app: Application) : AndroidViewModel(app) {
                     else "Could not connect. Check the local network, invitation and approval.")
             }
         }
+    }
+
+    private fun startCommands(connection: Session) {
+        val queue = Channel<Command>(12)
+        commands = queue
+        viewModelScope.launch(Dispatchers.IO) {
+            for (command in queue) {
+                try {
+                    connection.action(command.grant, command.op, command.x, command.y, command.text)
+                } catch (_: java.io.IOException) {
+                    if (!connection.connected()) break
+                }
+                delay(16)
+            }
+        }
+    }
+
+    fun control(op: String, x: Int = 0, y: Int = 0, text: String = ""): Boolean {
+        val current = state.value.remote
+        if (op != "stop" && op !in current.actions) return false
+        val sent = commands?.trySend(Command(current, op, x, y, text))?.isSuccess == true
+        if (!sent && op != "move") state.update { it.copy(status = "Remote busy. Try again.") }
+        return sent
     }
 
     fun serviceUnavailable() {
@@ -145,6 +181,8 @@ class ConnectModel(app: Application) : AndroidViewModel(app) {
         val previous = link
         val shared = grant
         link = null
+        commands?.cancel()
+        commands = null
         grant = null
         cancellation?.set(true)
         cancellation = null
@@ -155,6 +193,7 @@ class ConnectModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        commands?.cancel()
         deadline?.cancel()
         scan?.stop()
         cancellation?.set(true)
