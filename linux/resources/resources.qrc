@@ -1,0 +1,5 @@
+<RCC><qresource prefix="/">
+  <file alias="logo.svg">../../assets/icons/gva-connect.svg</file>
+  <file>connect.svg</file>
+  <file>theme.qss</file>
+</qresource></RCC>

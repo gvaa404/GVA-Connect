@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=GVA CONNECT
+Comment=Manage local devices, files and media
+Exec=gva-connect
+Icon=gva-connect
+Terminal=false
+Categories=Network;Utility;
+StartupNotify=true

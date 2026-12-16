@@ -16,3 +16,23 @@ installation, system configuration changes or phone tests were performed.
 
 The CMake Debug configuration and initial Qt Test executable built successfully.
 The environment test passed TLS 1.3 and JPEG, GIF and PNG availability checks.
+
+## Phase 1 — native Linux desktop
+
+Implemented the Qt Widgets shell, sidebar, local device and interface details,
+QSettings preferences and reset, light/dark/system palette, tray integration,
+single-instance lock, XDG paths, bounded event logs and user launcher. Added
+local list/grid browsing, history, filtering, text and image previews, PDF first
+page and external MPV process management. See linux/, assets/icons/, packaging/,
+scripts/ and tests/tst_desktop.cpp.
+
+Debug and Release builds each passed both CTest suites. Qt offscreen tests
+rendered the 1100×670 window, checked saved settings, decoded image, WebP and
+PDF fixtures and ran MPV with null outputs on a generated MP4. The initial
+Release offscreen sample reported 0.471 s to the event loop, 46,756 KiB RSS
+and 0.00% of one core over five seconds at scheduler tick resolution. Network
+interface enumeration was restricted in that sample. These are short runs.
+
+Live XFCE tray, hardware playback, phone sessions and desktop scaling remain
+manual checks. Browsing is local and read-only. No file leaves the computer.
+Disabled pages mark later phases. The optional player uses a separate window.
