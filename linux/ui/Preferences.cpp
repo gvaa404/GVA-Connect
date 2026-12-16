@@ -1,5 +1,6 @@
 #include "Preferences.h"
 #include "Style.h"
+#include "network/Protocol.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
@@ -46,7 +47,10 @@ Preferences::Preferences(const Settings &current, QWidget *parent) : QWidget(par
     auto *port = new QSpinBox;
     port->setRange(1024, 65535);
     port->setToolTip("Applied when starting the next invitation");
+    auto *udp = new QSpinBox;
+    udp->setRange(1024, 65535);
     form->addRow("GLP &port", port);
+    form->addRow("Discovery UDP port", udp);
     auto *tray = new QCheckBox("Show the system tray icon");
     auto *minimize = new QCheckBox("Minimize to the tray");
     form->addRow("Desktop integration", tray);
@@ -59,6 +63,7 @@ Preferences::Preferences(const Settings &current, QWidget *parent) : QWidget(par
         theme->setCurrentText(s.theme);
         downloads->setText(s.downloads);
         port->setValue(s.port);
+        udp->setValue(s.discoveryPort);
         tray->setChecked(s.tray);
         minimize->setEnabled(s.tray);
         minimize->setChecked(s.minimizeToTray);
@@ -77,9 +82,10 @@ Preferences::Preferences(const Settings &current, QWidget *parent) : QWidget(par
     connect(save, &QPushButton::clicked, this, [=] {
         Settings value{name->text().trimmed(), theme->currentText(), downloads->text(),
                        quint16(port->value()), tray->isChecked(), tray->isChecked() && minimize->isChecked()};
-        if (value.name.isEmpty()) {
+        value.discoveryPort = quint16(udp->value());
+        if (!Glp::validName(value.name)) {
             name->setFocus();
-            return status->setText("Enter a device name.");
+            return status->setText("Enter a valid device name.");
         }
         if (!QDir(value.downloads).exists()) return status->setText("Choose an existing folder.");
         if (!value.write(Settings::configPath())) return status->setText("Cannot write settings.");

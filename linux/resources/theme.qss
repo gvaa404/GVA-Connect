@@ -46,3 +46,8 @@ QComboBox::drop-down { width: 26px; border: none; }
 QComboBox { padding-right: 26px; }
 QStatusBar QLabel { padding: 3px 12px; }
 QTreeView::item { padding-left: 4px; padding-right: 6px; }
+QComboBox::down-arrow { image: url(:/arrow.svg); width: 12px; height: 12px; }
+QSpinBox::up-button, QSpinBox::down-button { width: 22px; border: none; }
+QSpinBox::up-arrow, QSpinBox::down-arrow { width: 10px; height: 10px; }
+QSpinBox::down-arrow { image: url(:/arrow.svg); }
+QSpinBox::up-arrow { image: url(:/up.svg); }

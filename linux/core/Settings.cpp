@@ -36,6 +36,8 @@ Settings Settings::read(const QString &path) {
     if (QDir::isAbsolutePath(download) && QDir(download).exists()) s.downloads = download;
     const auto port = file.value("network/port").toInt();
     if (port >= 1024 && port <= 65535) s.port = port;
+    const auto udp = file.value("network/discoveryPort").toInt();
+    if (udp >= 1024 && udp <= 65535) s.discoveryPort = udp;
     s.tray = file.value("ui/tray", true).toBool();
     s.minimizeToTray = s.tray && file.value("ui/minimize", false).toBool();
     return s;
@@ -49,6 +51,7 @@ bool Settings::write(const QString &path) const {
     file.setValue("ui/minimize", minimizeToTray);
     file.setValue("files/downloads", downloads);
     file.setValue("network/port", port);
+    file.setValue("network/discoveryPort", discoveryPort);
     file.sync();
     return file.status() == QSettings::NoError;
 }

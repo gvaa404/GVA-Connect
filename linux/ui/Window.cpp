@@ -1,6 +1,7 @@
 #include "Window.h"
 #include "Style.h"
 #include "Preferences.h"
+#include "Devices.h"
 #include "filemanager/Browser.h"
 #include "network/Interfaces.h"
 #include "services/Log.h"
@@ -91,7 +92,7 @@ Window::Window() {
     selector->addItem("This computer");
     selector->addItem("Manage devices…");
     connect(selector, &QComboBox::activated, this, [this](int i) {
-        if (i == 1) selectPage(1);
+        if (i > 0) selectPage(1);
         selector->setCurrentIndex(0);
     });
     top->addWidget(selector);
@@ -153,7 +154,7 @@ QWidget *Window::overview() {
     copy->setSpacing(9);
     copy->addStretch();
     copy->addWidget(heroTitle = label("Connect a device", "headline"));
-    heroDetail = label("Manage local connections and check the network on this computer.", "muted");
+    heroDetail = label("Pair with a nearby desktop over a private network.", "muted");
     heroDetail->setWordWrap(true);
     copy->addWidget(heroDetail);
     copy->addSpacing(5);
@@ -209,17 +210,17 @@ QWidget *Window::overview() {
 }
 
 QWidget *Window::devices() {
-    auto *widget = new QWidget;
-    auto *box = page(widget);
-    auto *local = panel(box);
-    local->addWidget(label("Local network", "section"));
-    local->addWidget(addresses = label("", "muted"));
-    addresses->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    auto *reload = button("Refresh interfaces", "Network");
-    connect(reload, &QPushButton::clicked, this, &Window::refresh);
-    local->addWidget(reload, 0, Qt::AlignLeft);
-    local->addStretch();
-    return widget;
+    devicePanel = new Devices(settings);
+    connect(devicePanel, &Devices::connectionChanged, this, [this](QString name, QString details) {
+        const bool online = !name.isEmpty();
+        connection->setText(online ? "●  Connected" : "●  Disconnected");
+        connection->setToolTip(details);
+        heroTitle->setText(online ? "Device connected" : "Connect a device");
+        heroDetail->setText(online ? details : "Pair with a nearby desktop over a private network.");
+        if (selector->count() > 2) selector->removeItem(2);
+        if (online) selector->addItem(name);
+    });
+    return devicePanel;
 }
 
 QWidget *Window::media() {
@@ -278,7 +279,7 @@ void Window::refresh() {
     const auto summary = names.isEmpty() ? "No private network detected" : names.join("\n");
     network->setText(names.isEmpty() ? summary : names.first());
     network->setToolTip(summary);
-    addresses->setText(summary);
+    devicePanel->refresh();
     QStorageInfo home(QDir::homePath());
     if (home.isReady() && home.bytesTotal() > 0) {
         auto size = [](qint64 bytes) { return QLocale().formattedDataSize(bytes, 1); };

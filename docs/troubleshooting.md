@@ -19,3 +19,10 @@
   the firewall, expose a public listener or forward ports.
 * Avahi status unknown — the environment may block access to the system bus.
   Check `systemctl is-active avahi-daemon` in the desktop session.
+* If an invitation closes without a prompt, create a fresh one. The listener
+  permits a single connection attempt. Verify both clocks, host fingerprint,
+  subnet and port. A missed heartbeat ends the session. Use **Listen for peer**
+  and **Connect by IP** for an explicitly trusted reconnect.
+* If local TCP tests cannot bind inside a restricted build environment, use
+  a normal user terminal with loopback networking. The test peer accepts
+  loopback invitations only. The system firewall should remain enabled.

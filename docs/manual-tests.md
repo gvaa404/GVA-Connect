@@ -42,3 +42,14 @@ redacted. Steps for future phases are acceptance criteria, not available feature
 * Battery — compare matching 30-minute idle, connected and streaming intervals
   with fixed display brightness and network conditions. Record charge changes,
   CPU and thermal behavior. Avoid conclusions from a single run.
+
+## Build and deployment checks
+
+* `./scripts/profile-linux.py Release --desktop` opens an isolated X11 window,
+  measures startup until the first event-loop callback, samples RSS and CPU,
+  then closes the temporary process. This does not measure first pixel latency.
+* Run `python3 tests/check-install.py` after building Release to test the
+  user-level installer, existing-file guard, cancellation, modified-file guard
+  and uninstall in a temporary home directory.
+* Set `GVA_SNAPSHOT_DIR` to an existing absolute directory when running
+  `./scripts/test.sh Debug` to capture isolated Qt pages. Keep captures private.

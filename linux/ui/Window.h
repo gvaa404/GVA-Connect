@@ -4,6 +4,7 @@
 #include "media/Player.h"
 #include <QMainWindow>
 
+class Devices;
 class Browser;
 class QButtonGroup;
 class QComboBox;
@@ -32,7 +33,8 @@ private:
     QStackedWidget *pages;
     QSystemTrayIcon *tray;
     QComboBox *selector;
-    QLabel *connection, *title, *heroTitle, *heroDetail, *storage, *network, *addresses, *playback;
+    QLabel *connection, *title, *heroTitle, *heroDetail, *storage, *network, *playback;
+    Devices *devicePanel;
     QProgressBar *capacity;
     Browser *browser;
 };

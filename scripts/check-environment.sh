@@ -48,6 +48,27 @@ library linux libqrencode 4
 echo 'Optional desktop integrations and tooling'
 for name in mpv scrcpy avahi-browse git dpkg-deb; do tool optional "$name"; done
 tool optional ffmpeg '' -version
+if command -v pdftoppm >/dev/null; then
+    report installed pdftoppm "$(pdftoppm -v 2>&1 | head -1)"
+else
+    report missing pdftoppm 'optional PDF previews'
+fi
+if command -v avahi-publish-service >/dev/null; then
+    report installed avahi-publish-service "$(command -v avahi-publish-service)"
+else
+    report missing avahi-publish-service 'optional mDNS publication'
+fi
+if command -v qtpaths6 >/dev/null; then
+    plugins=$(qtpaths6 --plugin-dir)
+    for plugin in imageformats/libqsvg.so imageformats/libqjpeg.so imageformats/libqgif.so tls/libqopensslbackend.so; do
+        if [[ -r "$plugins/$plugin" ]]; then
+            report installed "$plugin" 'Qt runtime'
+        else
+            report missing "$plugin" 'Qt runtime'
+            linux=blocked
+        fi
+    done
+fi
 tool optional adb '' version
 tool optional fastboot
 for name in avahi-client sqlite3 nlohmann_json Qt6Multimedia Qt6DBus Qt6Sql Qt6Pdf; do library optional "$name" 0; done
@@ -56,6 +77,13 @@ report service avahi-daemon "${avahi:-unknown (system bus unavailable)}"
 echo 'Android build'
 tool android java 17
 tool android javac 17
+if command -v javac >/dev/null; then
+    jdk=$(javac -version 2>&1 | cut -d' ' -f2 | cut -d. -f1)
+    if [[ $jdk =~ ^[0-9]+$ ]] && (( jdk > 22 )); then
+        report incompatible "JDK $jdk" 'planned Gradle 8.9 supports JDK 17–22 for this project'
+        android=blocked
+    fi
+fi
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
 if [[ ! -d $sdk && -d /usr/lib/android-sdk ]]; then sdk=/usr/lib/android-sdk; fi
 echo "SDK candidate $sdk"

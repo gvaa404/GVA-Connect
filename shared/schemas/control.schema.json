@@ -1,0 +1,13 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "GLP 1.0 control record",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["version", "type", "request_id", "payload"],
+    "properties": {
+        "version": {"const": 1},
+        "type": {"type": "string", "pattern": "^[A-Z][A-Z_]{0,31}$"},
+        "request_id": {"type": "string", "pattern": "^[0-9A-Za-z_-]{1,64}$"},
+        "payload": {"type": "object"}
+    }
+}

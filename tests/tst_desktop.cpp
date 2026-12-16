@@ -35,11 +35,13 @@ private slots:
         settings.theme = "Light";
         settings.minimizeToTray = true;
         settings.port = 52001;
+        settings.discoveryPort = 52002;
         QVERIFY(settings.write(path));
         const auto roundtrip = Settings::read(path);
         QCOMPARE(roundtrip.name, settings.name);
         QCOMPARE(roundtrip.theme, "Light");
         QCOMPARE(roundtrip.port, 52001);
+        QCOMPARE(roundtrip.discoveryPort, 52002);
         QVERIFY(roundtrip.minimizeToTray);
         QSettings(path, QSettings::IniFormat).setValue("network/port", -1);
         QCOMPARE(Settings::read(path).port, 45820);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sample the actual desktop process with isolated data and Qt's offscreen backend."""
+"""Sample the desktop in an isolated temporary profile."""
 import os
 from pathlib import Path
 import subprocess
@@ -10,11 +10,16 @@ import sys
 mode = sys.argv[1] if len(sys.argv) > 1 else "Release"
 if mode not in ("Debug", "Release"):
     raise SystemExit("Use Debug or Release")
+backend = "xcb" if "--desktop" in sys.argv[2:] else "offscreen"
 app = Path(__file__).resolve().parents[1] / "build" / mode / "gva-connect"
 with tempfile.TemporaryDirectory() as work:
-    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", HOME=work,
+    env = dict(os.environ, QT_QPA_PLATFORM=backend, HOME=work,
                XDG_CONFIG_HOME=work, XDG_DATA_HOME=work, XDG_STATE_HOME=work,
                XDG_RUNTIME_DIR=work)
+    if backend == "xcb":
+        # The temporary home has no session manager credentials or saved session.
+        env.pop("SESSION_MANAGER", None)
+        env.setdefault("XAUTHORITY", str(Path.home() / ".Xauthority"))
     start = time.monotonic()
     proc = subprocess.Popen([app], env=env)
     try:
@@ -28,10 +33,10 @@ with tempfile.TemporaryDirectory() as work:
             time.sleep(.02)
         else:
             raise SystemExit("Window did not reach the event loop")
-        print(f"{mode}, offscreen startup {time.monotonic()-start:.3f} s")
-        time.sleep(1)
+        print(f"{mode}, {backend} startup {time.monotonic()-start:.3f} s")
+        time.sleep(3)
         begin, cpu = time.monotonic(), ticks()
-        time.sleep(5)
+        time.sleep(10)
         if proc.poll() is not None:
             raise SystemExit("Application exited early")
         elapsed = time.monotonic() - begin
