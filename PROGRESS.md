@@ -182,3 +182,13 @@ reports missing sdkmanager, Android platform 35, build-tools 35.0.0 and the
 project Gradle wrapper. The [setup notes](docs/android.md) cover prerequisites.
 Two physical hosts, long multi-GB transfers, hardware playback, a Moto G34,
 router, hotspot and tethering tests, and production security review remain open.
+
+### Desktop editor follow-up
+
+The reported Storage.h editor error had no accompanying diagnostic. GCC
+accepted the header on its own with Qt flags. CMake now exports the compile
+database for editor integration, and Storage.h directly includes the Qt
+types and POSIX time declaration it uses. The isolated header check passed
+with the generated Debug command and `-Werror`. Both builds passed all eight
+suites afterwards. See [editor setup](docs/troubleshooting.md) for the local
+VS Code settings. The live Problems panel was unavailable for inspection.

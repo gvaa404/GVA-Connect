@@ -4,6 +4,15 @@
   pkg-config and CMake agree on Qt 6.4 or newer. On Mint, relevant packages
   include qt6-base-dev, qt6-svg-dev or the SVG image plugin, libssl-dev and
   libqrencode-dev. No Linux component needs Android Studio.
+* If VS Code underlines Qt headers such as `QCryptographicHash` in
+  `linux/files/Storage.h`, run `./scripts/build-linux.sh Debug` from the
+  repository root. CMake exports the Qt include paths and C++17 flags in
+  `build/Debug/compile_commands.json`. In the C/C++ extension, set
+  `C_Cpp.default.compileCommands` to `${workspaceFolder}/build/Debug/compile_commands.json`.
+  With CMake Tools, set `cmake.sourceDirectory` to `${workspaceFolder}/linux`
+  and select `ms-vscode.cmake-tools` as the configuration provider. Run
+  **CMake: Configure** after switching kits. If diagnostics persist, compare
+  **C/C++: Log Diagnostics** with the compile entry for `Storage.cpp`.
 * No desktop display — launch in the logged-in XFCE session. The offscreen
   tests can run headless. A hidden tray icon depends on the desktop panel and
   is unavailable offscreen.

@@ -1,11 +1,14 @@
 #pragma once
 
+#include <QByteArray>
 #include <QCryptographicHash>
 #include <QJsonObject>
-#include <memory>
+#include <QJsonValue>
+#include <QString>
 #include <atomic>
 #include <dirent.h>
-#include <ctime>
+#include <memory>
+#include <time.h>
 
 namespace Files {
 struct Result {
