@@ -4,9 +4,9 @@ See [progress](PROGRESS.md) for evidence. Each phase needs a build, automated
 tests, manual checks where possible and an explicit record of remaining gaps.
 
 The Linux implementation now reaches Phase 3 with loopback peer tests.
-Phase 4 is in progress. The Android transport and Linux host interoperate
-on loopback. [Android device tests](docs/android.md) and physical network
-trials remain open.
+Phase 4 is in progress. A Moto G34 5G connected to Linux over its Wi-Fi
+hotspot using TLS 1.3. [Phone file and media tests](docs/android.md),
+router and USB tethering trials remain open.
 
 | Phase | Deliverable | Acceptance check |
 | --- | --- | --- |

@@ -253,11 +253,21 @@ test passed certificate rejection, pairing, listing, two-way transfer,
 SHA-256, ranged reads, name conflicts, cancellation, trusted reconnect and
 default denial of file requests after reconnect.
 
+### Moto G34 hotspot test on 2026-12-16
+
+ADB detected one authorized Moto G34 5G running Android 15 (API 35).
+The signature-checked 0.1.0-dev APK installed over USB and MainActivity
+launched. The Linux Debug app reported an authenticated TLS 1.3 session
+with GVA Android at the phone's Wi-Fi hotspot gateway. The session was
+still active 74 seconds after authentication. TCP byte counts increased
+in both directions during a 12-second observation. USB was used for ADB.
+The app connection used Wi-Fi. This check required no folder grants.
+
 ### Still to validate
 
-ADB reported zero connected devices. The Moto G34 OS version, Keystore
-behavior, QR scanning, NSD discovery, Compose layouts, document providers,
-Media3 playback and router, hotspot and tethering operation need physical
-tests. The current phone UI runs one transfer at a time. Background transfers,
+QR scanning, NSD discovery, saved identity reuse after restart, Compose
+layouts, document providers, file integrity and Media3 playback need
+dedicated physical tests. Router and USB tethering trials remain open.
+The current phone UI runs one transfer at a time. Background transfers,
 resumption after connection loss, persistent history and release signing
 remain open.
