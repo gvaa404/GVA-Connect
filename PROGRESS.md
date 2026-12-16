@@ -263,7 +263,7 @@ still active 74 seconds after authentication. TCP byte counts increased
 in both directions during a 12-second observation. USB was used for ADB.
 The app connection used Wi-Fi. This check required no folder grants.
 
-### Still to validate
+### Remaining checks after the first hotspot test
 
 QR scanning, NSD discovery, saved identity reuse after restart, Compose
 layouts, document providers, file integrity and Media3 playback need
@@ -271,3 +271,42 @@ dedicated physical tests. Router and USB tethering trials remain open.
 The current phone UI runs one transfer at a time. Background transfers,
 resumption after connection loss, persistent history and release signing
 remain open.
+
+### Streaming and connection fixes on 2026-12-16
+
+The first six observed Moto sessions ended after 10–155 seconds. The old
+event log did not distinguish manual disconnects from errors. Two independent
+failures were reproduced with test data.
+
+* Interrupting a Java media loader could close the whole TLS connection
+  while waiting for a file reply. GLP now drains that reply within its
+  original deadline and restores the caller's interrupt flag.
+* An overlapping HTTP range request could give MPV an empty response.
+  The Linux adapter now tracks each local reader's position separately
+  while allowing only one remote block request at a time. Both file owners
+  retain the current handle if a second open is refused.
+
+Android 0.1.1-dev uses a connected device foreground service for active
+sessions. Rotation keeps the same player. Leaving the app pauses the phone
+player. The share confirmation explains that a grant stays active while
+the phone is locked. Both clients now use optional listing access hints
+to avoid offering unavailable actions. The owner still checks every request.
+
+The Debug build and all eight Qt suites passed. The MPV suite passed three
+additional runs with overlapping requests, share revocation and immediate
+stop. The Java-to-Qt test passed concurrent reads in both directions using
+synthetic data, interrupted reads and cancellation, repeated seeks, verified
+transfers, wrong-pin rejection and trusted reconnect. Five Android unit
+tests passed. The offline APK build and Lint completed with zero errors and
+the same eight warnings documented above.
+
+The 0.1.1-dev APK passed signature, alignment and ZIP checks. ADB updated
+the Moto G34 in place and launched MainActivity. The Linux Debug app ran
+on XFCE. Android reported the connected device service in the foreground.
+One 45-second hotspot sample showed 62,282,917 bytes received on the
+laptop while GVA's MPV process was running, with no session loss. During a
+second 45-second sample MPV had closed and both sides still exchanged
+traffic. The same connection remained active 184 seconds after authentication.
+Visual playback quality was outside the scope of the traffic check. Sustained
+desktop-to-phone playback, rotation and locked-screen behavior still need
+separate confirmation on hardware.

@@ -28,6 +28,20 @@
   policy permits, allow only inbound TCP to the chosen local port from the
   intended peer IP on the chosen interface for the session. Do not disable
   the firewall, expose a public listener or forward ports.
+* For a phone hotspot, select the laptop's Wi-Fi address in **Devices**.
+  Loopback only reaches the laptop. For a saved pairing choose **Listen for
+  peer** on Linux and **Reconnect** on Android. Update the saved address
+  before connecting if the hotspot assigned the laptop a new address.
+* If Play is unavailable, check **Allow media streaming** when sharing on
+  Android, or **Read files** and **Stream media** on Linux. Refresh the
+  other device. A provider that cannot seek may allow a full download.
+  To copy a desktop file to a phone, use **Save** in the phone browser.
+  Uploaded files cannot be written into a phone's read-only shared tree.
+* If the phone reports that the background service is unavailable, keep
+  the app visible during the session. A paused phone video resumes from
+  the player. A dropped connection requires reconnecting and sharing again.
+  Report the error text, playback direction, whether the phone was locked
+  and whether the desktop still showed Connected. Keep pairing data private.
 * Avahi status unknown — the environment may block access to the system bus.
   Check `systemctl is-active avahi-daemon` in the desktop session.
 * If an invitation closes without a prompt, create a fresh one. The listener

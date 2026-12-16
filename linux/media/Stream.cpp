@@ -42,9 +42,12 @@ void Stream::accept() {
         }
         socket->setReadBufferSize(8192);
         connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+        connect(socket, &QTcpSocket::disconnected, this, [this, socket] {
+            ranges.removeIf([socket](const Range &range) { return range.socket == socket; });
+        });
         connect(socket, &QTcpSocket::readyRead, this, [this, socket] { parse(socket); });
         QTimer::singleShot(5000, socket, [this, socket] {
-            if (socket != player) socket->abort();
+            if (!socket->property("authorized").toBool()) socket->abort();
         });
     }
 }
@@ -54,7 +57,8 @@ void Stream::parse(QTcpSocket *socket) {
         socket->write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         socket->disconnectFromHost();
     };
-    if (!running || closing || socket == player || socket->bytesAvailable() >= 8192) return reject();
+    if (socket->property("authorized").toBool()) return socket->abort();
+    if (!running || closing || socket->bytesAvailable() >= 8192) return reject();
     if (!socket->peek(8192).contains("\r\n\r\n")) return;
     const auto lines = socket->readAll().split('\n');
     const auto start = lines.first().trimmed().split(' ');
@@ -85,39 +89,54 @@ void Stream::parse(QTcpSocket *socket) {
     socket->write(headers + "Content-Length: " + QByteArray::number(last - first + 1) +
                   "\r\nConnection: close\r\n\r\n");
     if (start[0] == "HEAD") return socket->disconnectFromHost();
-    if (player) player->abort();
-    player = socket;
-    offset = first;
-    end = last + 1;
+    socket->setProperty("authorized", true);
+    ranges.append({socket, first, last + 1});
     connect(socket, &QTcpSocket::bytesWritten, this, &Stream::pump);
     pump();
 }
 
 void Stream::pump() {
-    if (!player || pending || closing || !running || player->state() != QAbstractSocket::ConnectedState ||
-        player->bytesToWrite() > 2 * Glp::blockSize) return;
-    if (offset >= end) return player->disconnectFromHost();
-    pending = true;
-    channel->request("FILE_GET", {{"offset", QString::number(offset)}}, [this, request = player](Result block) {
-        pending = false;
-        if (!running) return;
-        if (!block.ok()) return finish(block.error);
-        if (closing) return stop();
-        if (request && request == player && request->state() == QAbstractSocket::ConnectedState) {
-            if (number(block.fields["offset"]) != offset || block.data.isEmpty()) return stop();
-            const auto count = qMin<qint64>(block.data.size(), end - offset);
-            if (player->write(block.data.constData(), count) != count) return stop();
-            offset += count;
+    if (pending || closing || !running) return;
+    // A seek may overlap the original request. Rotate the bounded set of
+    // local readers, keeping one GLP block in flight across all of them.
+    for (auto remaining = ranges.size(); remaining > 0; --remaining) {
+        auto range = ranges.takeFirst();
+        if (!range.socket || range.socket->state() != QAbstractSocket::ConnectedState) continue;
+        if (range.socket->bytesToWrite() > 2 * Glp::blockSize) {
+            ranges.append(range);
+            continue;
         }
-        pump();
-    });
+        pending = true;
+        channel->request("FILE_GET", {{"offset", QString::number(range.offset)}},
+                         [this, range](Result block) mutable {
+            pending = false;
+            if (!running) return;
+            if (!block.ok()) return finish(block.error);
+            if (closing) return stop();
+            if (number(block.fields["offset"]) != range.offset || block.data.isEmpty() ||
+                block.data.size() > length - range.offset) return stop();
+            if (range.socket && range.socket->state() == QAbstractSocket::ConnectedState) {
+                const auto count = qMin<qint64>(block.data.size(), range.end - range.offset);
+                if (range.socket->write(block.data.constData(), count) != count) {
+                    range.socket->abort();
+                } else {
+                    range.offset += count;
+                    if (range.offset == range.end) range.socket->disconnectFromHost();
+                    else ranges.append(range);
+                }
+            }
+            pump();
+        });
+        return;
+    }
 }
 
 void Stream::stop() {
     if (!running) return;
     closing = true;
     server.close();
-    if (player) player->abort();
+    ranges.clear();
+    for (auto *socket : server.findChildren<QTcpSocket *>()) socket->abort();
     if (pending) return;
     pending = true;
     channel->request("FILE_CANCEL", {}, [this](Result) { finish(length ? QString() : "IO"); });
@@ -128,7 +147,7 @@ void Stream::finish(QString error) {
     running = false;
     server.close();
     for (auto *socket : server.findChildren<QTcpSocket *>()) socket->abort();
-    player.clear();
+    ranges.clear();
     resource.clear();
     emit ended(error);
 }

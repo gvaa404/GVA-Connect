@@ -1,10 +1,14 @@
 package org.gvaconnect.companion
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.text.format.Formatter
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -31,13 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DataSource
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -60,7 +58,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     override fun onStop() {
-        if (!isChangingConfigurations && model.screen.value.playback != null) model.stopPlayback()
+        if (!isChangingConfigurations) model.screen.value.playback?.player?.pause()
         super.onStop()
     }
 }
@@ -70,11 +68,22 @@ private fun CompanionApp(model: ConnectModel) {
     val state by model.screen.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(state.peer) { if (state.peer == null) tab = 0 }
+    BackHandler(enabled = state.playback != null || tab != 0) {
+        when {
+            state.playback != null -> model.stopPlayback()
+            tab == 1 && !state.busy && !state.page?.path.isNullOrEmpty() ->
+                model.browse(state.page!!.path.substringBeforeLast('/', ""))
+            else -> tab = 0
+        }
+    }
     Scaffold(
         bottomBar = {
             if (state.fileAccess && state.playback == null) NavigationBar {
                 listOf("Home", "Files", "Transfers").forEachIndexed { index, title ->
-                    NavigationBarItem(tab == index, { tab = index },
+                    NavigationBarItem(tab == index, {
+                        tab = index
+                        if (index == 1 && state.page == null && !state.busy) model.browse()
+                    },
                         icon = { Text(listOf("⌂", "▤", "⇅")[index], style = MaterialTheme.typography.titleLarge) },
                         label = { Text(title) })
                 }
@@ -91,6 +100,8 @@ private fun CompanionApp(model: ConnectModel) {
             }
             Text(state.status, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium,
                 maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (state.foregroundOnly) Text("Background service unavailable. Keep GVA CONNECT open.",
+                color = MaterialTheme.colorScheme.error)
             if (state.sharing) {
                 OutlinedButton(onClick = model::unshare, modifier = Modifier.fillMaxWidth()) {
                     Text("Stop sharing phone folder")
@@ -189,6 +200,15 @@ private fun ColumnScope.Home(state: Screen, model: ConnectModel, browse: () -> U
     val select = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { chosen = it }
     Text(peer.title, style = MaterialTheme.typography.headlineSmall)
     Text("TLS 1.3   •   ${peer.address}")
+    if (Build.VERSION.SDK_INT >= 33 && !state.foregroundOnly) {
+        val context = LocalContext.current
+        var show by remember { mutableStateOf(context.checkSelfPermission(
+            Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) }
+        val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { show = false }
+        if (show) TextButton(onClick = { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+            Text("Show connection and Disconnect in notifications")
+        }
+    }
     Fingerprint("Desktop fingerprint", peer.pin)
     if (!state.fileAccess) return@Scroll
     Button(onClick = browse, modifier = Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Browse desktop files") }
@@ -203,7 +223,8 @@ private fun ColumnScope.Home(state: Screen, model: ConnectModel, browse: () -> U
         title = { Text("Share with ${peer.title}?") },
         text = {
             Column {
-                Text("Allow read-only access to ${folder.lastPathSegment} and its visible subfolders for this connection.")
+                Text("Allow read-only access to ${folder.lastPathSegment} and its visible subfolders. " +
+                    "Access continues while the phone is locked until you stop sharing or disconnect.")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(stream, { stream = it })
                     Text("Allow media streaming")
@@ -227,10 +248,23 @@ private fun ColumnScope.Browser(state: Screen, model: ConnectModel, showTransfer
         if (current.isNotEmpty()) TextButton(enabled = !state.busy,
             onClick = { model.browse(current.substringBeforeLast('/', "")) }) { Text("Up") }
         OutlinedButton(enabled = !state.busy, onClick = { model.browse(current) }) { Text("Refresh") }
-        Button(enabled = !state.busy && page != null, onClick = { upload.launch(arrayOf("*/*")) }) { Text("Upload") }
+        if (page?.canWrite == true) Button(enabled = !state.busy,
+            onClick = { upload.launch(arrayOf("*/*")) }) { Text("Upload") }
     }
     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (page == null && !state.busy) Text("On the desktop, go to Files → Connected device → Share folder, then refresh here.")
+    if (page != null) {
+        val allowed = buildList {
+            add("Browse")
+            if (page.canRead) add("Save")
+            if (page.canStream) add("Play")
+            if (page.canWrite) add("Upload")
+        }
+        Text(allowed.joinToString("  •  "), style = MaterialTheme.typography.labelMedium)
+        if (!page.canStream && state.entries.any { !it.directory && playable(it.name) })
+            Text("For playback, enable Read files and Stream media when sharing on Linux.",
+                style = MaterialTheme.typography.bodySmall)
+    }
     LazyColumn(Modifier.weight(1f)) {
         items(state.entries) { entry ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -239,10 +273,10 @@ private fun ColumnScope.Browser(state: Screen, model: ConnectModel, showTransfer
                     Text(if (entry.directory) "Folder" else Formatter.formatFileSize(LocalContext.current, entry.size),
                         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
-                if (entry.directory || playable(entry.name)) TextButton(enabled = !state.busy, onClick = { model.open(entry) }) {
+                if (entry.directory || (page?.canStream == true && playable(entry.name))) TextButton(enabled = !state.busy, onClick = { model.open(entry) }) {
                     Text(if (entry.directory) "Open" else "Play")
                 }
-                if (!entry.directory) TextButton(enabled = !state.busy,
+                if (!entry.directory && page?.canRead == true) TextButton(enabled = !state.busy,
                     onClick = { model.transfer(download = entry); showTransfer() }) { Text("Save") }
             }
             HorizontalDivider()
@@ -269,22 +303,11 @@ private fun ColumnScope.Transfers(state: Screen, model: ConnectModel) = Scroll {
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun ColumnScope.Media(play: Playback, model: ConnectModel) {
-    val context = LocalContext.current
-    val player = remember(play) { ExoPlayer.Builder(context).build() }
-    DisposableEffect(player) {
-        val data = DataSource.Factory { GlpSource(play.files, play.root, play.path, play.active) }
-        val item = MediaItem.fromUri(Uri.Builder().scheme("glp").authority("peer").appendPath(play.path.substringAfterLast('/')).build())
-        player.addListener(object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) {
-                model.stopPlayback("Playback failed. Check read and stream permissions and the media format.")
-            }
-        })
-        player.setMediaSource(ProgressiveMediaSource.Factory(data).createMediaSource(item))
-        player.prepare()
-        player.playWhenReady = true
-        onDispose { player.release() }
-    }
-    Text(play.path.substringAfterLast('/'), maxLines = 2)
-    AndroidView(factory = { PlayerView(it).apply { this.player = player } }, modifier = Modifier.fillMaxWidth().weight(1f))
+    Text(play.path.substringAfterLast('/'), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    AndroidView(factory = { PlayerView(it).apply {
+        keepScreenOn = true
+        setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+    } }, update = { it.player = play.player }, onRelease = { it.player = null },
+        modifier = Modifier.fillMaxWidth().weight(1f))
     Button(modifier = Modifier.fillMaxWidth(), onClick = { model.stopPlayback() }) { Text("Stop playback") }
 }

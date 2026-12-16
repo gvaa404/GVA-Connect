@@ -67,9 +67,9 @@ RemoteFiles::RemoteFiles(const Settings &settings, Player *player, TransferPage 
     tools->addWidget(edit = button("Manage"));
     auto *menu = new QMenu(edit);
     edit->setMenu(menu);
-    menu->addAction("New folder…", this, [this] { manage("mkdir"); });
-    menu->addAction("Rename or move…", this, [this] { manage("move"); });
-    menu->addAction("Delete…", this, [this] { manage("remove"); });
+    createFolder = menu->addAction("New folder…", this, [this] { manage("mkdir"); });
+    moveEntry = menu->addAction("Rename or move…", this, [this] { manage("move"); });
+    deleteEntry = menu->addAction("Delete…", this, [this] { manage("remove"); });
     tools->addStretch();
     tools->addWidget(loadMore = button("Load more"));
     tree = new QTreeWidget;
@@ -118,7 +118,10 @@ RemoteFiles::RemoteFiles(const Settings &settings, Player *player, TransferPage 
         controls();
     };
     connect(player, &Player::stopped, this, playbackEnded);
-    connect(player, &Player::failed, this, playbackEnded);
+    connect(player, &Player::failed, this, [this, playbackEnded] {
+        // A rejected second Play action leaves the existing MPV process alive.
+        if (!this->player->active()) playbackEnded();
+    });
     controls();
 }
 
@@ -165,7 +168,8 @@ void RemoteFiles::attach(Channel *session) {
     connect(stream, &Stream::ended, this, [this](QString error) {
         if (remotePlayback) player->stop();
         remotePlayback = false;
-        status->setText(error.isEmpty() ? "Playback ended" : description(error));
+        status->setText(error.isEmpty() ? "Playback ended" : error == "UNSUPPORTED"
+            ? "This provider cannot seek. Download a copy to play it locally." : description(error));
         controls();
     });
     controls();
@@ -183,13 +187,18 @@ void RemoteFiles::controls() {
     up->setEnabled(idle && !current.isEmpty());
     reload->setEnabled(idle);
     search->setEnabled(connected);
-    send->setEnabled(folder);
-    save->setEnabled(folder && !items.isEmpty() && std::all_of(items.begin(), items.end(),
+    send->setEnabled(folder && canWrite);
+    save->setEnabled(folder && canRead && !items.isEmpty() && std::all_of(items.begin(), items.end(),
         [](auto *item) { return !item->data(0, Qt::UserRole).toBool(); }));
-    open->setEnabled(oneFile && idle && folder);
-    open->setText(oneFile && Player::supports(items.first()->text(0)) ? "Play" : "Preview");
+    const bool media = oneFile && Player::supports(items.first()->text(0));
+    open->setEnabled(oneFile && idle && folder && canRead && (!media || canStream));
+    open->setText(media ? "Play" : "Preview");
+    open->setToolTip(media && !canStream ? "Ask the owner to allow media streaming for this folder." : QString());
     open->setAccessibleName(open->text());
-    edit->setEnabled(idle && folder);
+    edit->setEnabled(idle && folder && (canWrite || canDelete));
+    createFolder->setEnabled(canWrite);
+    moveEntry->setEnabled(canWrite && canDelete && items.size() == 1);
+    deleteEntry->setEnabled(canDelete && items.size() == 1);
     loadMore->setVisible(more);
     loadMore->setEnabled(idle && tree->topLevelItemCount() < 4096);
 }
@@ -288,6 +297,18 @@ void RemoteFiles::load(QString path, bool next) {
         if (!Glp::validPin(folder) || (!expected.isEmpty() && folder != expected) ||
             !keys["entries"].isArray() || !keys["more"].isBool() || keys["entries"].toArray().size() > 64)
             return fail("INVALID");
+        // Older files-v1 peers did not advertise access. They still enforce
+        // each request at the owner, just like peers that provide the hint.
+        auto access = keys["access"].toObject();
+        if (keys.contains("access")) {
+            for (const auto &key : {"read", "stream", "write", "delete"})
+                if (!access[key].isBool()) return fail("INVALID");
+        }
+        const bool legacy = !keys.contains("access");
+        canRead = legacy || access.value("read").toBool();
+        canStream = canRead && (legacy || access.value("stream").toBool());
+        canWrite = legacy || access.value("write").toBool();
+        canDelete = legacy || access.value("delete").toBool();
         root = folder;
         current = path;
         more = keys["more"].toBool();
@@ -328,7 +349,9 @@ void RemoteFiles::filter() {
     }
     if (!root.isEmpty()) status->setText((shown == 1 ? QString("1 item shown") : QString("%1 items shown").arg(shown)) +
         (more && tree->topLevelItemCount() >= 4096 ? "   ·   Display limit reached" :
-         more ? "   ·   More available" : "   ·   Drop local files here to upload"));
+         more ? "   ·   More available" : canWrite ? "   ·   Drop local files here to upload" :
+         !canRead ? "   ·   Browse only" : !canStream ? "   ·   Read only. Enable media streaming on the other device to play." :
+         "   ·   Read only with media streaming"));
 }
 
 void RemoteFiles::queueFiles(const QStringList &paths) {

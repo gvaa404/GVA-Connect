@@ -46,6 +46,10 @@ public:
                 p["root"] != id) return Result::fail("NOT_SHARED");
             auto result = listing.page(*root, relative, p["next"].toBool());
             result.fields.insert("root", id);
+            const bool read = grants.contains("Read files");
+            result.fields.insert("access", QJsonObject{
+                {"read", read}, {"stream", read && grants.contains("Stream media")},
+                {"write", grants.contains("Write files")}, {"delete", grants.contains("Delete files")}});
             return result;
         }
         if (type == "FILE_MANAGE") {
@@ -100,7 +104,7 @@ Channel::Channel(Glp::Link *session) : QObject(session), link(session) {
     connect(link, &Glp::Link::ended, this, &Channel::disconnectFiles);
     timeout.setSingleShot(true);
     approvalTimeout.setSingleShot(true);
-    connect(&timeout, &QTimer::timeout, link, &Glp::Link::stop);
+    connect(&timeout, &QTimer::timeout, link, &Glp::Link::fileTimeout);
     connect(&approvalTimeout, &QTimer::timeout, this, [this] { confirmChange(false); });
 }
 
@@ -194,7 +198,11 @@ void Channel::serve(QString type, QJsonObject fields, QByteArray data) {
           [this, scope, type](Result result) {
         if (!online()) return;
         if (scope != shared) return respond(Result::fail("DENIED"));
-        if (!scope->path.isEmpty() && type != "FILE_LIST" && type != "FILE_MANAGE") {
+        // A second open may arrive while an earlier stream is still being
+        // released. Reject it without destroying the first file handle.
+        const bool fileOperation = type != "FILE_LIST" && type != "FILE_MANAGE" &&
+                                   (type != "FILE_OPEN" || result.ok());
+        if (!scope->path.isEmpty() && fileOperation) {
             const QString state = !result.ok() ? "Failed" : type == "FILE_FINISH" ? "Complete" :
                                   type == "FILE_CANCEL" ? "Stopped" : "Active";
             if (state != "Active" || !scope->display.isValid() || scope->display.elapsed() >= 80) {
@@ -204,7 +212,7 @@ void Channel::serve(QString type, QJsonObject fields, QByteArray data) {
             }
             if (state != "Active") scope->path.clear();
         }
-        if (!result.ok() && type != "FILE_LIST" && type != "FILE_MANAGE") scope->file.reset();
+        if (!result.ok() && fileOperation) scope->file.reset();
         respond(result);
     });
 }

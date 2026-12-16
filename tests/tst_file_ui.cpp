@@ -52,11 +52,14 @@ private slots:
         refresh->click();
         QTRY_COMPARE(tree->topLevelItemCount(), 1);
         QCOMPARE(tree->topLevelItem(0)->text(0), "Documents");
+        QVERIFY(!action("Upload…")->isEnabled());
+        QVERIFY(!action("Manage")->isEnabled());
         tree->itemActivated(tree->topLevelItem(0), 0);
         QTRY_COMPARE(tree->topLevelItem(0)->text(0), "Readme.txt");
         tree->setCurrentItem(tree->topLevelItem(0));
         auto *preview = action("Preview");
         QVERIFY(preview && preview->isEnabled());
+        QVERIFY(action("Download…")->isEnabled());
         snapshot(&remote, "connected-files");
         QString text;
         QTimer poll;

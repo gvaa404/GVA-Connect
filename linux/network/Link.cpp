@@ -24,7 +24,10 @@ Link::Link(Identity identity, QString name, QObject *parent)
     : QTcpServer(parent), local(std::move(identity)), name(std::move(name)) {
     setProxy(QNetworkProxy::NoProxy);
     deadline.setSingleShot(true);
-    connect(&deadline, &QTimer::timeout, this, [this] { fail("Session timed out. Check the network and try again."); });
+    connect(&deadline, &QTimer::timeout, this, [this] {
+        fail(online() ? "Heartbeat timed out. Check the hotspot and reconnect."
+                      : "Session timed out. Check the network and try again.");
+    });
     connect(&heartbeat, &QTimer::timeout, this, &Link::ping);
 }
 
@@ -161,11 +164,18 @@ bool Link::writeFrame(const QByteArray &bytes) {
 void Link::read() {
     if (state == State::Ended) return;
     if (!socket.isEncrypted()) return fail("TLS is required.");
-    QList<Record> messages;
-    if (!decoder.receive(socket.read(limit + 4), messages))
-        return fail("Invalid GLP frame or incompatible version.");
-    for (const auto &message : messages)
-        if (!receive(message)) return fail("Unexpected GLP message or authentication failed.");
+    // One TLS notification can include the end of a block and a heartbeat.
+    // Drain decrypted bytes in bounded batches without starving the event loop.
+    for (int i = 0; i < 4 && socket.bytesAvailable() > 0; ++i) {
+        QList<Record> messages;
+        if (!decoder.receive(socket.read(limit + 4), messages))
+            return fail("Invalid GLP frame or incompatible version.");
+        for (const auto &message : messages) {
+            if (!receive(message)) return fail("Unexpected GLP message or authentication failed.");
+            if (state == State::Ended) return;
+        }
+    }
+    if (socket.bytesAvailable() > 0) QTimer::singleShot(0, this, &Link::read);
 }
 
 bool Link::receive(const Record &record) {
@@ -257,6 +267,8 @@ void Link::ping() {
 }
 
 void Link::stop() { fail("Disconnected"); }
+
+void Link::fileTimeout() { fail("File request timed out. Check the shared folder and reconnect."); }
 
 void Link::fail(QString message) {
     if (state == State::Ended) return;

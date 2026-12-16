@@ -17,6 +17,22 @@ public class WireTest {
         Vectors.verify();
     }
 
+    @Test public void listingOnlyOffersGrantedActions() throws Exception {
+        String root = Session.randomId();
+        var fields = Wire.json("root", root, "more", false, "entries", new org.json.JSONArray());
+        var legacy = new RemoteFiles.Page("", "", fields);
+        assertTrue(legacy.canRead && legacy.canStream && legacy.canWrite);
+        var access = Wire.json("read", true, "stream", false, "write", false, "delete", false);
+        fields.put("access", access);
+        var readOnly = new RemoteFiles.Page("", "", fields);
+        assertTrue(readOnly.canRead);
+        assertFalse(readOnly.canWrite || readOnly.canStream);
+        access.put("read", false).put("stream", true);
+        assertFalse(new RemoteFiles.Page("", "", fields).canStream);
+        access.put("stream", "true");
+        assertThrows(IOException.class, () -> new RemoteFiles.Page("", "", fields));
+    }
+
     @Test public void rejectMalformedInvitationsBeforeConnecting() throws Exception {
         String pin = Session.randomId();
         String token = Session.randomId();

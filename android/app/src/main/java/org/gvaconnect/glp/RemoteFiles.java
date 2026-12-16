@@ -30,12 +30,23 @@ public final class RemoteFiles {
         public final List<Entry> entries = new ArrayList<>();
         public final String root, path;
         public final boolean more;
+        public final boolean canRead, canWrite, canStream;
         Page(String path, String previous, JSONObject fields) throws IOException {
             this.path = path;
             root = text(fields, "root");
             check(PIN.matcher(root).matches() && (previous.isEmpty() || previous.equals(root)));
             check(fields.opt("more") instanceof Boolean);
             more = fields.optBoolean("more");
+            // Old peers omit the hint. The file owner always checks the actual request.
+            JSONObject access = fields.optJSONObject("access");
+            if (fields.has("access")) {
+                check(access != null);
+                for (String key : new String[]{"read", "write", "stream", "delete"})
+                    check(access.opt(key) instanceof Boolean);
+            }
+            canRead = access == null || access.optBoolean("read");
+            canWrite = access == null || access.optBoolean("write");
+            canStream = canRead && (access == null || access.optBoolean("stream"));
             JSONArray list = fields.optJSONArray("entries");
             check(list != null && list.length() <= 64);
             for (int i = 0; i < list.length(); i++) {

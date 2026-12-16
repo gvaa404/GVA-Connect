@@ -90,16 +90,25 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
    revocation and verify the desktop cannot create, rename or delete items.
    The app only uses the selected provider tree for that connection.
 4. Test playback with both read and stream permissions. Seek in both
-   directions. Try a missing permission and stop the share during playback.
+   directions, rotate the phone and press Back to stop the player. Refresh
+   the file listing without reconnecting. Leave the phone app for a minute
+   during desktop playback, then check that the desktop still has access.
+   Try a missing permission and stop the share during playback.
    A provider that cannot seek may still support sequential downloads.
 5. Reconnect via **Listen for peer** on Linux and the saved desktop on Android.
    Android NSD can supply untrusted address hints when Linux advertises. If it
    is unavailable, enter the current numeric IP and port. Confirm that no
    folder is shared until selected again. Forget the test pairing on both ends.
 
-The current client initiates connections to Linux. It runs one transfer at
-a time. It has no background transfer service or automatic reconnect. Keep
-it open while testing. Use a private network and test data. See the
+The phone initiates connections to Linux. While connected, a
+[connected device foreground service](https://developer.android.com/develop/background-work/services/fgs/service-types#connected-device)
+keeps the session active. The phone player pauses when you switch apps.
+Return and tap Play to resume. To see a Disconnect shortcut on Android 13+,
+choose **Show connection and Disconnect in notifications** and allow
+[notifications](https://developer.android.com/develop/ui/views/notifications/notification-permission).
+You can also disconnect in the app. Removing the app from Recents ends
+the session. The phone runs one transfer at a time. There is no automatic
+reconnect or resumption after connection loss. Use a private network and test data. See the
 [hardware plan](manual-tests.md) and [security boundaries](../SECURITY.md).
 
 ## Release signing

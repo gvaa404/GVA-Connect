@@ -47,6 +47,8 @@ private:
     QTemporaryDir previews;
     QString root, current, playing, sharedPath;
     bool loading = false, more = false, dirty = false, remotePlayback = false;
+    bool canRead = false, canWrite = false, canDelete = false, canStream = false;
+    QAction *createFolder, *moveEntry, *deleteEntry;
     QLabel *location, *status, *sharing;
     QTreeWidget *tree;
     QLineEdit *search;

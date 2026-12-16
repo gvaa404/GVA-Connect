@@ -83,6 +83,38 @@ private slots:
         stream.stop();
         QTRY_COMPARE(ended.size(), 2);
         QVERIFY(!stream.active());
+        QVERIFY(client.online() && host.online());
+
+        // A seek can overlap a pending GET. Validate independent byte ranges,
+        // then revoke the share without terminating the TLS session.
+        stream.start(listing(), "movie.mp4");
+        QTRY_COMPARE(ready.size(), 2);
+        QNetworkRequest seek(QUrl::fromEncoded(ready.last().first().toByteArray()));
+        seek.setRawHeader("Authorization", "Bearer " + ready.last().last().toByteArray());
+        seek.setRawHeader("Range", "bytes=0-");
+        auto *previous = access.get(seek);
+        previous->setReadBufferSize(1024);
+        seek.setRawHeader("Range", "bytes=150000-152047");
+        auto *replacement = access.get(seek);
+        QTRY_VERIFY(replacement->isFinished());
+        QCOMPARE(replacement->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), 206);
+        QVERIFY(bytes.seek(150000));
+        QCOMPARE(replacement->readAll(), bytes.read(2048));
+        QTRY_VERIFY(previous->bytesAvailable() >= 1024);
+        QVERIFY(bytes.seek(0));
+        QCOMPARE(previous->read(1024), bytes.read(1024));
+        previous->abort();
+        host.unshare();
+        auto *revoked = access.get(seek);
+        QTRY_COMPARE(ended.size(), 3);
+        QVERIFY(!ended.last().first().toString().isEmpty());
+        QTRY_VERIFY(revoked->isFinished());
+        QVERIFY(!stream.active() && client.online() && host.online());
+        QVERIFY(host.share(root.path(), {"Browse files","Read files","Stream media"}));
+        stream.start(listing(), "movie.mp4");
+        stream.stop();
+        QTRY_COMPARE(ended.size(), 4);
+        QVERIFY(!stream.active() && client.online() && host.online());
     }
 };
 QTEST_GUILESS_MAIN(StreamTest)

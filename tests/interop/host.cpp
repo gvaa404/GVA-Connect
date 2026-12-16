@@ -1,5 +1,6 @@
 #include "files/Channel.h"
 #include <QCoreApplication>
+#include <QJsonArray>
 #include <QTemporaryDir>
 #include <QTextStream>
 #include <unistd.h>
@@ -21,6 +22,32 @@ int main(int argc, char **argv) {
         deadline.setSingleShot(true);
         bool accepted = false;
         bool privateByDefault = false;
+        bool startedStream = false, completedStream = false;
+        int blockIndex = 0;
+        const QList<int> offsets{0, 5242879, 72003, 1234567, 1, 4000123, 151, 19};
+        std::function<void()> readNext = [&] {
+            if (blockIndex == offsets.size()) {
+                files.request("FILE_CANCEL", {}, [&](Files::Result result) { completedStream = result.ok(); });
+                return;
+            }
+            const int at = offsets[blockIndex++];
+            files.request("FILE_GET", {{"offset", QString::number(at)}}, [&, at](Files::Result result) {
+                if (!result.ok() || Files::number(result.fields["offset"]) != at ||
+                    result.data != QByteArray(qMin<int>(Glp::blockSize, 5242880 - at), char(at))) return;
+                readNext();
+            });
+        };
+        QObject::connect(&link, &Glp::Link::fileMessage, &wait, [&](QString type, quint64, QJsonObject fields) {
+            if (trusted || startedStream || type != "FILE_OPEN" || fields["mode"] != "stream") return;
+            startedStream = true;
+            files.request("FILE_LIST", {{"root", ""}, {"path", ""}, {"next", false}}, [&](Files::Result page) {
+                if (!page.ok() || page.fields["entries"].toArray().size() != 1) return;
+                files.request("FILE_OPEN", {{"root",page.fields["root"]}, {"path","sample.mp4"},
+                              {"size","0"}, {"mode","stream"}}, [&](Files::Result opened) {
+                    if (opened.ok() && Files::number(opened.fields["size"]) == 5242880) readNext();
+                });
+            });
+        });
         QObject::connect(&link, &Glp::Link::approvalNeeded, &wait, [&](QString, QString id) {
             link.confirm(!trusted && pin == id);
         });
@@ -39,6 +66,7 @@ int main(int argc, char **argv) {
         if (!deadline.isActive()) return 7;
         if (!accepted) return 5;
         if (!privateByDefault) return 8;
+        if (!trusted && !completedStream) return 9;
     }
     return 0;
 }

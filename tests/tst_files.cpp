@@ -74,6 +74,8 @@ private slots:
         QVERIFY(host->share(folder.path(), {"Browse files"}));
         const auto page = list(*client);
         QVERIFY(page.ok());
+        const QJsonObject browseOnly{{"read",false},{"stream",false},{"write",false},{"delete",false}};
+        QCOMPARE(page.fields["access"].toObject(), browseOnly);
         auto id = page.fields["root"].toString();
         QCOMPARE(page.fields["entries"].toArray().size(), 1);
         for (auto mode : {"read", "write", "stream"})
@@ -84,6 +86,8 @@ private slots:
         id = list(*client).fields["root"].toString();
         QCOMPARE(ask(*client, "FILE_OPEN", openArgs(id, "notes.txt", "read", 4)).error, "INVALID");
         QVERIFY(ask(*client, "FILE_OPEN", openArgs(id, "notes.txt", "read")).ok());
+        QCOMPARE(ask(*client, "FILE_OPEN", openArgs(id, "notes.txt", "read")).error, "BUSY");
+        QCOMPARE(ask(*client, "FILE_GET", {{"offset","0"}}).data, QByteArray("hello"));
         host->unshare();
         QCOMPARE(ask(*client, "FILE_GET", {{"offset","0"}}).error, "NOT_SHARED");
         QVERIFY(!host->sharing());
@@ -94,10 +98,14 @@ private slots:
         for (int i = 0; i < 70; ++i) QVERIFY(writeFile(folder.filePath(QString::number(i)), "file"));
         QVERIFY(host->share(folder.path(), grants));
         auto first = list(*client);
+        const QJsonObject fullAccess{{"read",true},{"stream",true},{"write",true},{"delete",true}};
+        QCOMPARE(first.fields["access"].toObject(), fullAccess);
         QCOMPARE(first.fields["entries"].toArray().size(), 64);
         QVERIFY(first.fields["more"].toBool());
         auto id = first.fields["root"].toString();
-        QCOMPARE(list(*client, id, {}, true).fields["entries"].toArray().size(), 6);
+        auto second = list(*client, id, {}, true);
+        QCOMPARE(second.fields["entries"].toArray().size(), 6);
+        QCOMPARE(second.fields["access"].toObject(), fullAccess);
         bool yes = false;
         connect(host, &Channel::approvalRequested, this, [&] { host->confirmChange(yes); });
         auto manage = [&](QString action, QString path, QString target = {}) {

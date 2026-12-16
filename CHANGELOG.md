@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Streaming fixes and Android 0.1.1-dev
+
+* Keep the TLS session alive when a Media3 loader is interrupted. Preserve
+  separate ranges for overlapping MPV requests and preserve the open file
+  when a competing request is rejected.
+* Keep the phone connection active with a connected device service. Retain
+  the player across rotation, pause on backgrounding and use Back to stop
+  playback or return to the parent folder.
+* Show the operations available on the current share. Distinguish heartbeat
+  and file timeouts, and explain when a provider cannot seek.
+
 ### Android companion development
 
 * Added the Kotlin/Compose client, Android Keystore identity, private pairing,

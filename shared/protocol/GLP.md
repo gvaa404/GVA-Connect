@@ -112,7 +112,7 @@ through 2^63−1. Modification times are Unix seconds as signed decimal strings.
 
 | Type | Payload | Response |
 | --- | --- | --- |
-| FILE_LIST | `root`, `path`, `next` boolean | FILE_OK with `root`, `entries` and `more` boolean |
+| FILE_LIST | `root`, `path`, `next` boolean | FILE_OK with `root`, `entries`, `more` boolean and optional `access` |
 | FILE_OPEN | `root`, `path`, `mode` of read, write or stream, `size` (zero except on writes) | FILE_OK with `size` |
 | FILE_GET | `offset` | Binary D record with the same offset |
 | Binary U | Offset and file bytes | FILE_OK with next `offset` |
@@ -127,6 +127,15 @@ it in subsequent requests. Entries have `name`, `directory` boolean, `size` and
 true on the same folder to advance its cursor. An empty page may have more
 results. Restart from the root after a share change. Discovery and trust alone
 do not grant access. Each side must explicitly choose its own shared folder.
+
+New list responses include an `access` object on every page. Its `read`,
+`write`, `delete` and `stream` fields are booleans for the current share.
+Streaming requires read access. Renaming or moving requires both write and
+delete. Clients use these hints to show available actions. The owner still
+authorizes every request against the active share. Old clients ignore the
+object. When it is absent, clients can attempt an action and handle a denial.
+A malformed object fails the listing. See the FILE_OK example in the
+[control vectors](../test-vectors/control.json).
 
 ### Binary data
 
@@ -146,6 +155,9 @@ They are forbidden as JSON. No binary frames are accepted before authentication.
 
 A single open file per direction binds the following frames. Start sequential
 transfers at offset zero. Wait for the current response before sending more.
+Reject a competing FILE_OPEN with BUSY and retain the original file. A player
+that changes its mind about an outstanding range must consume that reply
+before sending the next request. The request deadline still applies.
 When paused, retain the session and both offsets while heartbeats continue.
 After the last byte, including for empty files, finish with SHA-256 of the
 whole byte sequence. A receiver only publishes a verified file at an unused

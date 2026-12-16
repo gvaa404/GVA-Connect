@@ -115,6 +115,14 @@ with the desktop approval prompt. Shared phone folders are read-only.
 
 ## Share and transfer files
 
+Folder listings now tell both apps which operations the owner permits.
+Refresh after changing a share. For phone-to-desktop playback, select
+**Allow media streaming** on the phone before confirming **Share folder**.
+Phone folders are read-only. For desktop-to-phone playback, enable both
+**Read files** and **Stream media** on Linux. Switching apps pauses the
+phone player. An active share stays available while the phone is locked
+until you stop sharing or disconnect.
+
 1. On the computer holding the files, open **Files → Connected device →
    Share folder…**. Choose one visible subfolder and review the permissions.
    Browsing reveals names, sizes and dates. Grant **Read files** to allow

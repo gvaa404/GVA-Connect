@@ -22,8 +22,12 @@ private:
     void finish(QString code);
     Files::Channel *channel;
     QTcpServer server;
-    QPointer<QTcpSocket> player;
+    struct Range {
+        QPointer<QTcpSocket> socket;
+        qint64 offset, end;
+    };
+    QList<Range> ranges;
     QByteArray resource;
     bool running = false, pending = false, closing = false;
-    qint64 length = 0, offset = 0, end = 0;
+    qint64 length = 0;
 };

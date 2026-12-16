@@ -19,8 +19,6 @@ import javax.net.ssl.SSLException
 
 data class Desktop(val title: String, val pin: String, val address: String, val port: String)
 data class Nearby(val address: String, val port: String)
-data class Playback(val files: RemoteFiles, val root: String, val path: String,
-                    val active: AtomicBoolean = AtomicBoolean(true))
 data class Screen(
     val fingerprint: String = "",
     val trusted: List<Desktop> = emptyList(),
@@ -28,6 +26,7 @@ data class Screen(
     val status: String = "Preparing the phone identity…",
     val connecting: Boolean = false,
     val fileAccess: Boolean = false,
+    val foregroundOnly: Boolean = false,
     val scanning: Boolean = false,
     val nearby: List<Nearby> = emptyList(),
     val sharing: Boolean = false,
@@ -111,7 +110,7 @@ class ConnectModel(app: Application) : AndroidViewModel(app) {
         lateinit var connection: Session
         connection = Session(share) {
             viewModelScope.launch {
-                if (link === connection && !state.value.connecting) disconnect("Desktop disconnected")
+                if (link === connection && !state.value.connecting) disconnect(connection.disconnectReason())
             }
         }
         link = connection
@@ -129,12 +128,17 @@ class ConnectModel(app: Application) : AndroidViewModel(app) {
                 state.update { it.copy(peer = desktop, connecting = false, trusted = remembered(),
                     fileAccess = connection.supportsFiles(), status = if (connection.supportsFiles())
                         "Connected over TLS 1.3. Phone folders are private." else "Connected for heartbeats only.") }
+                ConnectionService.start(getApplication(), this@ConnectModel)
             } catch (e: Exception) {
                 if (link === connection) disconnect(if (e is SSLException)
                     "Certificate check failed. Verify both identities and device clocks."
                     else "Could not connect. Check the local network, invitation and approval.")
             }
         }
+    }
+
+    fun serviceUnavailable() {
+        state.update { it.copy(foregroundOnly = true) }
     }
 
     fun disconnect(message: String = "Disconnected") {
@@ -144,16 +148,18 @@ class ConnectModel(app: Application) : AndroidViewModel(app) {
         grant = null
         cancellation?.set(true)
         cancellation = null
-        state.value.playback?.active?.set(false)
+        ConnectionService.stop(getApplication(), this)
+        state.value.playback?.release()
         state.update { Screen(fingerprint = it.fingerprint, trusted = it.trusted, status = message) }
-        viewModelScope.launch(Dispatchers.IO) { previous?.close(); shared?.revoke() }
+        if (previous != null) Thread({ previous.close(); shared?.revoke() }, "GLP disconnect").start()
     }
 
     override fun onCleared() {
         deadline?.cancel()
         scan?.stop()
         cancellation?.set(true)
-        state.value.playback?.active?.set(false)
+        ConnectionService.stop(getApplication(), this)
+        state.value.playback?.release()
         val previous = link
         val shared = grant
         link = null
@@ -187,6 +193,8 @@ class ConnectModel(app: Application) : AndroidViewModel(app) {
         "NO_SPACE" -> "Insufficient space on the desktop."
         "INTEGRITY", "CHANGED" -> "Verification failed or the source changed."
         "UNSUPPORTED" -> "That destination cannot safely receive files."
+        "BUSY" -> "The previous file is closing. Try again in a moment."
+        "MISSING" -> "The item moved or was removed. Refresh the folder."
         else -> "Could not finish. Check access, available space and the connection."
     }
 
@@ -217,14 +225,18 @@ class ConnectModel(app: Application) : AndroidViewModel(app) {
         val page = state.value.page ?: return
         val connection = link ?: return
         if (entry.directory) browse(path(page, entry.name))
-        else if (playable(entry.name) && !state.value.busy) {
-            state.update { it.copy(playback = Playback(RemoteFiles(connection), page.root, path(page, entry.name)),
+        else if (playable(entry.name) && !state.value.busy && state.value.playback == null) {
+            val play = Playback(getApplication(), RemoteFiles(connection), page.root, path(page, entry.name))
+            state.update { it.copy(playback = play,
                 status = "Playing from the desktop") }
+            play.start { reason ->
+                if (state.value.playback === play) stopPlayback(reason)
+            }
         }
     }
 
     fun stopPlayback(reason: String = "Playback stopped") {
-        state.value.playback?.active?.set(false)
+        state.value.playback?.release()
         state.update { it.copy(playback = null, status = reason) }
     }
 

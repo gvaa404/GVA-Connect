@@ -41,6 +41,9 @@ public final class Session implements Closeable {
     private volatile long ping, pong;
     private volatile boolean files;
     private volatile boolean authenticated;
+    private volatile String disconnectReason = "Desktop disconnected";
+
+    public String disconnectReason() { return disconnectReason; }
 
     public Session(Handler handler, Runnable disconnected) {
         this.handler = handler;
@@ -142,7 +145,7 @@ public final class Session implements Closeable {
             long sequence = ++ping;
             send(new Packet("PING", Long.toString(sequence), json(), null));
             clock.schedule(() -> {
-                if (pong < sequence) close();
+                if (pong < sequence) end("Desktop heartbeat timed out. Check the network and reconnect.");
             }, 25, TimeUnit.SECONDS);
         } catch (IOException | RejectedExecutionException e) { close(); }
     }
@@ -177,8 +180,12 @@ public final class Session implements Closeable {
                     requests.execute(() -> reply(packet));
                 }
             }
-        } catch (Exception ignored) {
-            // Never log frames, invitation text or peer-controlled details.
+        } catch (SocketTimeoutException e) {
+            end("Desktop stopped responding. Check the network and reconnect.");
+        } catch (EOFException | SocketException e) {
+            end("The desktop closed the connection or the network changed.");
+        } catch (Exception e) {
+            end("Could not read a valid response from the desktop.");
         } finally { close(); }
     }
 
@@ -203,23 +210,45 @@ public final class Session implements Closeable {
         check(supportsFiles());
         CompletableFuture<Packet> result = new CompletableFuture<>();
         if (!waiting.compareAndSet(null, result)) throw new Rejected("BUSY");
+        // Media3 interrupts its loader on seek, rotation and release. Once a
+        // frame goes out, its matching reply must be consumed, even on cancel.
+        // Keep the original deadline and restore the loader's interrupt flag.
+        boolean interrupted = Thread.interrupted();
         try {
             expected = "f" + (++nextRequest);
             send(new Packet(type, expected, body, data));
-            Packet reply = result.get(30, TimeUnit.SECONDS);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+            Packet reply;
+            for (;;) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) throw new TimeoutException();
+                try {
+                    reply = result.get(remaining, TimeUnit.NANOSECONDS);
+                    break;
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                }
+            }
             if (reply.type.equals("FILE_ERROR")) throw new Rejected(text(reply.body, "code"));
             check(type.equals("FILE_GET") == (reply.data != null));
             return reply;
         } catch (Rejected e) {
             throw e;
         } catch (Exception e) {
-            close();
+            end(e instanceof TimeoutException ? "Desktop file request timed out. Reconnect and retry."
+                    : "File connection lost. Check the network and reconnect.");
             throw new IOException("File session ended");
-        } finally { waiting.compareAndSet(result, null); }
+        } finally {
+            waiting.compareAndSet(result, null);
+            if (interrupted) Thread.currentThread().interrupt();
+        }
     }
 
-    @Override public void close() {
+    @Override public void close() { end("Desktop disconnected"); }
+
+    private void end(String reason) {
         if (!closed.compareAndSet(false, true)) return;
+        disconnectReason = reason;
         try { socket.close(); } catch (IOException ignored) {}
         CompletableFuture<Packet> pending = waiting.get();
         if (pending != null) pending.cancel(false);

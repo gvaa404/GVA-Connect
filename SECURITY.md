@@ -97,4 +97,13 @@ for media. Desktop uploads into the phone folder and file management requests
 are refused. Android downloads use a new pending MediaStore row, published
 after verification. An abrupt process death can leave a pending row for
 provider cleanup. Media3 reads authenticated file blocks via a custom data
-source. Playback stops when the activity leaves the foreground.
+source. Playback pauses when the activity leaves the foreground. An active
+folder grant remains available to the paired peer while the app is in the
+background or the screen is locked. Stop sharing or disconnect to revoke it.
+
+The non-exported connected device service runs only for a live connection.
+The app declares CHANGE_WIFI_MULTICAST_STATE to satisfy the connected
+device service prerequisite. It does not change Wi-Fi settings or request
+a multicast lock. The optional notification shows a Disconnect action and
+omits device names, paths and pairing information. Session state and grants
+are never restored by restarting the service.

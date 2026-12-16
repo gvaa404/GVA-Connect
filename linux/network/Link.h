@@ -18,6 +18,7 @@ public:
     void join(const Invitation &invitation);
     void confirm(bool accept);
     void stop();
+    void fileTimeout();
     QString peerId() const { return peer; }
     QString peerName() const { return remoteName; }
     QString peerAddress() const;

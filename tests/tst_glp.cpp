@@ -53,7 +53,9 @@ private slots:
             QCOMPARE(decoder.append(bytes, messages), valid);
             if (valid) {
                 QCOMPARE(messages.first(), entry["decoded"].toObject());
-                QCOMPARE(frame("PING", "1"), bytes);
+                const auto message = messages.first();
+                QCOMPARE(frame(message["type"].toString(), message["request_id"].toString(),
+                               message["payload"].toObject()), bytes);
             }
         }
     }

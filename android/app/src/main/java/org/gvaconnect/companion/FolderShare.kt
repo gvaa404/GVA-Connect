@@ -35,7 +35,8 @@ class FolderShare(private val resolver: ContentResolver) : Session.Handler {
             if (active.get() !== grant) throw Session.Rejected("DENIED")
             try { grant.answer(request) }
             catch (e: Exception) {
-                grant.closeFile()
+                // Reject unrelated operations without dropping the active stream.
+                if (request.type == "FILE_GET" || request.type == "FILE_FINISH") grant.closeFile()
                 if (e is Session.Rejected) throw e
                 throw Session.Rejected("IO")
             }
@@ -119,7 +120,8 @@ class FolderShare(private val resolver: ContentResolver) : Session.Handler {
                 entries.put(Wire.json("name", name, "directory", directory, "size", size.toString(),
                     "modified", (cursor.getLong(4) / 1000).toString()))
             }
-            return Wire.json("root", id, "entries", entries, "more", listing != null)
+            val access = Wire.json("read", true, "stream", streaming, "write", false, "delete", false)
+            return Wire.json("root", id, "entries", entries, "more", listing != null, "access", access)
         }
 
         fun answer(request: Packet): Packet {
@@ -148,8 +150,10 @@ class FolderShare(private val resolver: ContentResolver) : Session.Handler {
                     val at = Wire.number(p, "offset")
                     Wire.check(p.length() == 1 && at < length && (seeking || at == offset))
                     val buffer = ByteArray(minOf(length - at, Wire.BLOCK.toLong()).toInt())
-                    val count = if (seeking) input.channel.read(ByteBuffer.wrap(buffer), at)
-                                else input.read(buffer)
+                    val count = if (seeking) {
+                        try { input.channel.read(ByteBuffer.wrap(buffer), at) }
+                        catch (e: java.io.IOException) { throw Session.Rejected("UNSUPPORTED") }
+                    } else input.read(buffer)
                     if (count <= 0) throw Session.Rejected("CHANGED")
                     if (!seeking) hash.update(buffer, 0, count)
                     offset = at + count
